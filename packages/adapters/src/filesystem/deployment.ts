@@ -171,7 +171,7 @@ export class NodeDeploymentManager {
             manifest.files ? "files" : "config",
             this.checkpoint,
             this.options.onProgress,
-            { copy: manifest.files?.copy },
+            { patterns: manifest.files?.patterns },
         );
     }
     private get journalFile(): string {

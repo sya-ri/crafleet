@@ -1,3 +1,4 @@
+import type { ConfigFilePattern } from "./config-candidates.js";
 import {
     DEFAULT_SETTINGS,
     type RuntimeSettings,
@@ -151,7 +152,7 @@ export interface ConfigCaptureOptions {
     initial?: boolean;
     kind?: "paper" | "velocity";
     includeBans?: boolean;
-    candidates?: readonly string[];
+    candidates?: readonly ConfigFilePattern[];
 }
 
 export interface ConfigCaptureResult {

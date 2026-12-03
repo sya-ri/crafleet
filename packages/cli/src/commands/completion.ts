@@ -117,7 +117,7 @@ async function localValues(
                         project.manifest.files ? "files" : "config",
                         undefined,
                         undefined,
-                        { copy: project.manifest.files?.copy },
+                        { patterns: project.manifest.files?.patterns },
                     ).list()
                 ).map((file) => file.relative),
             );

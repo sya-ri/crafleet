@@ -10,6 +10,7 @@ import {
     type ConfigCaptureResult,
     type ConfigDiff,
     type ConfigFileInfo,
+    type ConfigFilePattern,
     type ConfigSnapshot,
     type ConfigState,
     CrafleetError,
@@ -21,6 +22,7 @@ import {
     progressStep,
     type SecretReference,
     selectConfigCandidate,
+    selectCopyCandidate,
     snapshotEqual,
 } from "@crafleet/core";
 import { parseDocument } from "yaml";
@@ -214,12 +216,15 @@ export class NodeConfigManager {
         readonly onProgress?: import("@crafleet/core").ProgressObserver,
         options: {
             baseOverrides?: ReadonlyMap<string, string>;
-            copy?: readonly string[] | undefined;
+            patterns?: readonly ConfigFilePattern[] | undefined;
         } = {},
     ) {
         this.projectDir = path.resolve(projectDir);
         this.baseOverrides = options.baseOverrides ?? new Map();
-        this.copyRules = configCandidateRules(options.copy ?? []);
+        const patterns = options.patterns ?? [];
+        this.copyRules = patterns.some((entry) => typeof entry !== "string")
+            ? configCandidateRules(patterns)
+            : [];
         this.baseDir = path.join(this.projectDir, this.mode);
         this.runtimeDir = path.join(this.projectDir, "runtime");
         this.stateDir = path.join(this.projectDir, ".crafleet");
@@ -237,13 +242,13 @@ export class NodeConfigManager {
     private isCopy(relative: string): boolean {
         if (
             this.mode !== "files" ||
-            !selectConfigCandidate(relative, this.copyRules)
+            !selectCopyCandidate(relative, this.copyRules)
         )
             return false;
         if (COPY_RESTRICTED_PATHS.includes(relative.toLowerCase()))
             throw new CrafleetError(
                 "FILES_COPY_PATH",
-                "This file requires configuration checks and cannot be selected by files.copy.",
+                "This file requires configuration checks and cannot use copy mode.",
                 2,
             );
         return true;
@@ -1709,7 +1714,7 @@ export class NodeConfigManager {
 export async function discoverConfigCandidates(
     runtimeDir: string,
     kind: "paper" | "velocity",
-    patterns?: readonly string[],
+    patterns?: readonly ConfigFilePattern[],
     rejectLinks = false,
 ): Promise<ConfigCandidate[]> {
     const rules = configCandidateRules(patterns ?? []);

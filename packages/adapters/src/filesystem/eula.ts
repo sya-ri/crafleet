@@ -212,7 +212,7 @@ async function guard(
         current.manifest.files ? "files" : "config",
         undefined,
         undefined,
-        { copy: current.manifest.files?.copy },
+        { patterns: current.manifest.files?.patterns },
     ).list();
     if (
         !allowManaged &&

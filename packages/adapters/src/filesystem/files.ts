@@ -3,6 +3,7 @@ import {
     assertRuntimeAccess,
     assertStopped,
     type ConfigCaptureOptions,
+    type ConfigFilePattern,
     CrafleetError,
     LIVE_CAPTURE_WARNING,
     type LiveOperationOptions,
@@ -20,7 +21,7 @@ export class NodeFilesManager extends NodeConfigManager {
         references: Readonly<Record<string, SecretReference>> = {},
         private readonly options: LiveOperationOptions & {
             mode?: "files" | "config";
-            copy?: readonly string[] | undefined;
+            patterns?: readonly ConfigFilePattern[] | undefined;
             home?: string;
             lockRoot?: string;
             checkpoint?: (stage: string) => Promise<void>;
@@ -33,7 +34,7 @@ export class NodeFilesManager extends NodeConfigManager {
             options.mode ?? "files",
             options.checkpoint,
             options.onProgress,
-            { copy: options.copy },
+            { patterns: options.patterns },
         );
         withSettingsMethods(this, captureRuntimeSettings());
     }

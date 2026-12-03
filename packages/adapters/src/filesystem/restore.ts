@@ -462,7 +462,7 @@ export function inspectBackupRestore(
                         installation.manifest.files ? "files" : "config",
                         undefined,
                         options.onProgress,
-                        { copy: installation.manifest.files?.copy },
+                        { patterns: installation.manifest.files?.patterns },
                     ).prepareRestoredBundle(
                         installation.config,
                         Boolean(
@@ -1290,7 +1290,7 @@ async function applyJournal(
         verified.installation.manifest.files ? "files" : "config",
         undefined,
         execution.onProgress,
-        { copy: verified.installation.manifest.files?.copy },
+        { patterns: verified.installation.manifest.files?.patterns },
     ).observeRestored(verified.installation.config);
     await saveState(project.dir, {
         schemaVersion: 1,

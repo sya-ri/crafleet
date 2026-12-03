@@ -1,7 +1,7 @@
 import { type } from "arktype";
 import {
     configCandidateRules,
-    selectConfigCandidate,
+    selectCopyCandidate,
 } from "./config-candidates.js";
 import { CrafleetError } from "./errors.js";
 import { fileDefaultEntries } from "./file-defaults.js";
@@ -13,6 +13,11 @@ import {
 } from "./settings.js";
 
 const Nonempty = type("string > 0");
+const FilePatternSchema = type("string").or({
+    "+": "reject",
+    pattern: "string",
+    mode: "'copy'",
+});
 const ProjectName = type(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/);
 export const SecretSchema = type({ "+": "reject", env: Nonempty }).or({
     "+": "reject",
@@ -114,8 +119,7 @@ export const ProjectSchema = type({
     },
     "files?": {
         "+": "reject",
-        "patterns?": "string[]",
-        "copy?": "string[]",
+        "patterns?": FilePatternSchema.array(),
         "defaults?": { "[string]": Nonempty },
     },
     "backup?": {
@@ -240,27 +244,22 @@ export function validateProject(
         );
     flattenSettings(result.settings);
     configCandidateRules(result.config?.files ?? [], settings);
-    configCandidateRules(result.files?.patterns ?? [], settings);
-    const copyRules = configCandidateRules(result.files?.copy ?? [], settings);
+    const rules = configCandidateRules(result.files?.patterns ?? [], settings);
     if (
         COPY_RESTRICTED_PATHS.some((relative) =>
-            selectConfigCandidate(relative, copyRules),
+            selectCopyCandidate(relative, rules),
         )
     )
         throw new CrafleetError(
             "FILES_COPY_PATH",
-            "files.copy cannot select server.properties, config/paper-global.yml or eula.txt, which require configuration checks.",
+            "files.patterns cannot use copy mode for server.properties, config/paper-global.yml or eula.txt, which require configuration checks.",
             2,
         );
     const defaults = fileDefaultEntries(result.files?.defaults);
-    if (
-        defaults.some(({ relative }) =>
-            selectConfigCandidate(relative, copyRules),
-        )
-    )
+    if (defaults.some(({ relative }) => selectCopyCandidate(relative, rules)))
         throw new CrafleetError(
             "FILES_COPY_DEFAULT",
-            "files.copy and files.defaults cannot select the same destination. Defaults require structured merging.",
+            "Copy mode cannot select a files.defaults destination. Defaults require structured merging.",
             2,
         );
     if (Array.isArray(result.files) || (result.files && result.config))

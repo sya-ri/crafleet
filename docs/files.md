@@ -27,15 +27,14 @@ files:
     patterns:
         - server.properties
         - plugins/MyPlugin/config.yml
-        - plugins/MyPlugin/progress/**/*.yml
+        - pattern: plugins/MyPlugin/progress/**/*.yml
+          mode: copy
         - world/**
         - server-icon.png
         - "!**/session.lock"
-    copy:
-        - plugins/MyPlugin/progress/**/*.yml
 ```
 
-`files.copy` selects already managed paths with the same ordered globs as `files.patterns`. Matching files are compared by hash and copied byte for byte. A change on only one side can be carried forward, while differing changes on both sides are reported as a conflict. The files participate in capture and stopped deployment like other binary assets.
+An entry with `pattern` and `mode: copy` selects a file for discovery and handles it as bytes. The last matching entry controls both selection and mode. A later string pattern restores standard handling, and a later exclusion removes the path from discovery. Copy files are compared by hash. A change on one side can be carried forward, and differing changes on both sides are reported as a conflict. Copy files participate in capture and stopped deployment like other binary assets.
 
 Use this for generated data or assets that contain no credentials. Copy files skip structured parsing and secret substitution. Secret placeholders are rejected. Keep `server.properties`, `config/paper-global.yml`, `eula.txt`, and destinations listed under `files.defaults` under their normal handling. Adding or removing a copy rule reuses the previous comparison by matching bytes.
 

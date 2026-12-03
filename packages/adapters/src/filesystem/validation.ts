@@ -61,7 +61,7 @@ export function validateManagedProject(project: ProjectContext) {
                 project.manifest.files ? "files" : "config",
                 undefined,
                 undefined,
-                { copy: project.manifest.files?.copy },
+                { patterns: project.manifest.files?.patterns },
             ).diff();
             if (configuration.some((file) => file.conflicts.length))
                 throw new CrafleetError(

@@ -433,7 +433,7 @@ async function preflightInstallations(
                     onProgress,
                     {
                         baseOverrides: defaults.bases,
-                        copy: input.manifest.files?.copy,
+                        patterns: input.manifest.files?.patterns,
                     },
                 );
                 const prepared = preparedConfigs?.get(input.project.dir);
@@ -1178,7 +1178,7 @@ export function installProjects(
                         options.onProgress,
                         {
                             baseOverrides: input.defaults.bases,
-                            copy: input.manifest.files?.copy,
+                            patterns: input.manifest.files?.patterns,
                         },
                     ).retainPrepared(input.config);
                 }

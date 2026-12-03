@@ -41,7 +41,7 @@ const secretMarkerBytes = Buffer.from(secretMarker);
 function copySecret(): never {
     throw new CrafleetError(
         "FILES_COPY_SECRET",
-        "A file selected by files.copy contains a secret placeholder. Remove the file from files.copy to use a secret template.",
+        "A file selected in copy mode contains a secret placeholder. Use a string pattern to manage it as a secret template.",
         3,
     );
 }
@@ -286,7 +286,7 @@ export function mergeFileContent(
     return { content: base, conflicts: ["/"] };
 }
 
-// A change to files.copy can pair a saved text observation with a new byte snapshot.
+// A change in file mode can pair a saved text observation with a new byte snapshot.
 export function sameFileBytes(
     left: ConfigSnapshot,
     right: ConfigSnapshot,

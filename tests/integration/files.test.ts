@@ -25,6 +25,55 @@ afterEach(cleanupBackupTestDirectories);
 const binary = (size: number, value = 0x81) => Buffer.alloc(size, value);
 
 describe("managed files", () => {
+    it("discovers and captures files from mixed pattern entries in the correct mode", async () => {
+        const root = await backupTestDirectory();
+        const data = Buffer.from([0xef, 0xbb, 0xbf, 0xff, 0]);
+        await put(root, "runtime/plugins/Game/data.yml", data);
+        await put(
+            root,
+            "runtime/plugins/Game/config.yml",
+            'password: "test-password"\n',
+        );
+        await put(root, "runtime/plugins/Game/private.yml", data);
+        await put(root, "auth.txt", "test-password\n");
+        const manifest = validateProject({
+            ...newProject("test", "paper", "latest"),
+            secrets: { AUTH: { file: "auth.txt" } },
+            files: {
+                patterns: [
+                    { pattern: "plugins/Game/*.yml", mode: "copy" },
+                    "plugins/Game/config.yml",
+                    "!plugins/Game/private.yml",
+                ],
+            },
+        });
+        const patterns = manifest.files?.patterns ?? [];
+        const manager = new NodeFilesManager(root, manifest.secrets, {
+            patterns,
+        });
+        expect(
+            (
+                await manager.capture({
+                    kind: "paper",
+                    initial: true,
+                    candidates: patterns,
+                })
+            ).captured,
+        ).toEqual(["plugins/Game/config.yml", "plugins/Game/data.yml"]);
+        expect(
+            await readFile(path.join(root, "files/plugins/Game/data.yml")),
+        ).toEqual(data);
+        expect(
+            await readFile(
+                path.join(root, "files/plugins/Game/config.yml"),
+                "utf8",
+            ),
+        ).toContain(`\${secret:AUTH}`);
+        await expect(
+            readFile(path.join(root, "files/plugins/Game/private.yml")),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+    });
+
     it("changes a managed text file to byte copies without discarding runtime edits", async () => {
         const root = await backupTestDirectory();
         const relative = "plugin/data.yml";
@@ -36,7 +85,7 @@ describe("managed files", () => {
         const copied = new NodeFilesManager(
             root,
             {},
-            { copy: ["plugin/*.yml"] },
+            { patterns: [{ pattern: "plugin/*.yml", mode: "copy" }] },
         );
         const raw = Buffer.from([0xef, 0xbb, 0xbf, 0xff, 0x0d, 0x0a, 0]);
         await put(root, `runtime/${relative}`, raw);
@@ -64,7 +113,13 @@ describe("managed files", () => {
     it("round-trips a copy selection back to structured configuration", async () => {
         const root = await backupTestDirectory();
         await put(root, "files/data.yml", "a: 1\nb: 2\n");
-        const copied = new NodeFilesManager(root, {}, { copy: ["data.yml"] });
+        const copied = new NodeFilesManager(
+            root,
+            {},
+            {
+                patterns: [{ pattern: "data.yml", mode: "copy" }],
+            },
+        );
         await copied.apply(await copied.prepare());
         const structured = new NodeFilesManager(root);
         await put(root, "runtime/data.yml", "a: 3\nb: 2\n");
@@ -84,21 +139,27 @@ describe("managed files", () => {
                 Buffer.from(`\${secret:AUTH}`),
             ]),
         );
-        const copied = new NodeFilesManager(root, {}, { copy: ["data.yml"] });
+        const copied = new NodeFilesManager(
+            root,
+            {},
+            {
+                patterns: [{ pattern: "data.yml", mode: "copy" }],
+            },
+        );
         await expect(copied.prepare()).rejects.toMatchObject({
             code: "FILES_COPY_SECRET",
         });
         expect(() =>
             validateProject({
                 ...newProject("paper", "paper", "latest"),
-                files: { copy: ["**/*.yml"] },
+                files: { patterns: [{ pattern: "**/*.yml", mode: "copy" }] },
             }),
         ).toThrow("config/paper-global.yml");
         expect(() =>
             validateProject({
                 ...newProject("paper", "paper", "latest"),
                 files: {
-                    copy: ["data.yml"],
+                    patterns: [{ pattern: "data.yml", mode: "copy" }],
                     defaults: { "data.yml": "files/data.example.yml" },
                 },
             }),
@@ -107,7 +168,13 @@ describe("managed files", () => {
 
     it("checks an existing copy object before retaining a prepared bundle", async () => {
         const root = await backupTestDirectory();
-        const copied = new NodeFilesManager(root, {}, { copy: ["data.yml"] });
+        const copied = new NodeFilesManager(
+            root,
+            {},
+            {
+                patterns: [{ pattern: "data.yml", mode: "copy" }],
+            },
+        );
         await put(root, "files/data.yml", "count: 1\n");
         const bundle = await copied.prepare();
         const object = bundle.files[0]?.base;
