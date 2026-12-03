@@ -4,6 +4,12 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## Unreleased
 
+## 0.5.6 - 2026-12-04
+
+### Added
+
+- Support `copy`, `merge`, and `exclude` modes in managed file patterns. Copy mode handles generated data byte for byte, skips structured parsing, and reports divergent edits as conflicts.
+
 ## 0.5.5 - 2026-11-15
 
 ### Changed
