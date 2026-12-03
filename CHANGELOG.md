@@ -4,11 +4,19 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## Unreleased
 
-## 0.5.6 - 2026-12-04
+## 0.5.7 - 2026-12-04
 
 ### Added
 
 - Support `copy`, `merge`, and `exclude` modes in managed file patterns. Copy mode handles generated data byte for byte, skips structured parsing, and reports divergent edits as conflicts.
+
+### Fixed
+
+- Sync the managed-files guide bundled in the npm package and verify that builds leave tracked files unchanged.
+
+## 0.5.6 - 2026-12-04
+
+Publication stopped when the release build detected an out-of-date bundled guide. The file pattern modes ship in 0.5.7.
 
 ## 0.5.5 - 2026-11-15
 

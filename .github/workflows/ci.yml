@@ -72,7 +72,9 @@ jobs:
             - run: pnpm build:addons
             - name: Verify quality and coverage on the development baseline
               if: matrix.node == '24.11.1'
-              run: pnpm verify
+              run: |
+                  pnpm verify
+                  git diff --exit-code
             - name: Test and build on other supported development runtimes
               if: matrix.node != '24.11.1'
               run: |
