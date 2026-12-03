@@ -34,6 +34,17 @@ function changed(): never {
         3,
     );
 }
+
+const secretMarker = "${secret:";
+const secretMarkerBytes = Buffer.from(secretMarker);
+
+function copySecret(): never {
+    throw new CrafleetError(
+        "FILES_COPY_SECRET",
+        "A file selected in copy mode contains a secret placeholder. Use merge mode or a string pattern to manage it as a secret template.",
+        3,
+    );
+}
 function same(left: BigIntStats, right: BigIntStats): boolean {
     return (
         left.dev === right.dev &&
@@ -49,6 +60,7 @@ function same(left: BigIntStats, right: BigIntStats): boolean {
 export async function streamFile(
     source: string,
     destination?: string,
+    checkCopy = false,
 ): Promise<FileObject> {
     await assertNoSymlinks(source);
     const before = await lstat(source, { bigint: true });
@@ -72,6 +84,7 @@ export async function streamFile(
         if (destination) output = await open(destination, "wx", 0o600);
         const hash = createHash("sha256");
         const buffer = Buffer.alloc(runtimeValue("files.hashChunkBytes"));
+        let tail = Buffer.alloc(0);
         let size = 0;
         for (;;) {
             const { bytesRead } = await input.read(
@@ -83,7 +96,25 @@ export async function streamFile(
             if (!bytesRead) break;
             size += bytesRead;
             if (BigInt(size) > before.size) changed();
-            hash.update(buffer.subarray(0, bytesRead));
+            const chunk = buffer.subarray(0, bytesRead);
+            if (checkCopy) {
+                const overlap = secretMarkerBytes.length - 1;
+                const boundary = Buffer.concat([
+                    tail,
+                    chunk.subarray(0, overlap),
+                ]);
+                if (
+                    chunk.includes(secretMarkerBytes) ||
+                    boundary.includes(secretMarkerBytes)
+                )
+                    copySecret();
+                tail = Buffer.from(
+                    (chunk.length >= overlap ? chunk : boundary).subarray(
+                        -overlap,
+                    ),
+                );
+            }
+            hash.update(chunk);
             if (output) {
                 let offset = 0;
                 while (offset < bytesRead) {
@@ -122,11 +153,16 @@ export async function retainObject(
     projectDir: string,
     source: string,
     expected: FileObject,
+    verifyExisting = true,
 ): Promise<void> {
     const target = objectPath(projectDir, expected);
     await assertNoSymlinks(target);
     if (await exists(target)) {
-        if (!snapshotEqual(await streamFile(target), expected)) changed();
+        if (
+            verifyExisting &&
+            !snapshotEqual(await streamFile(target), expected)
+        )
+            changed();
         return;
     }
     const directory = path.dirname(target);
@@ -149,10 +185,12 @@ export async function retainObject(
 export async function readFileContent(
     root: string,
     relative: string,
+    copy = false,
 ): Promise<ConfigSnapshot> {
     const source = await assertNoSymlinks(root, relative);
     if (!(await exists(source))) return null;
-    const snapshot = await streamFile(source);
+    const snapshot = await streamFile(source, undefined, copy);
+    if (copy) return snapshot;
     const structured = /\.(?:ya?ml|json|properties|toml)$/i.test(relative);
     if (snapshot.size <= runtimeLimit("files.maxManagedTextBytes")) {
         const bounded = await readBoundedRegularFile(source, {
@@ -225,8 +263,10 @@ export function mergeFileContent(
     previous: ConfigSnapshot,
     base: ConfigSnapshot,
     runtime: ConfigSnapshot,
+    copy = false,
 ): { content: ConfigSnapshot; conflicts: string[] } {
     if (
+        !copy &&
         ![previous, base, runtime].some(
             (value) => typeof value === "object" && value !== null,
         )
@@ -237,12 +277,28 @@ export function mergeFileContent(
             base as string | null,
             runtime as string | null,
         );
-    if (snapshotEqual(base, runtime)) return { content: base, conflicts: [] };
-    if (snapshotEqual(base, previous))
+    if (sameFileBytes(base, runtime))
+        return { content: copy ? runtime : base, conflicts: [] };
+    if (sameFileBytes(base, previous))
         return { content: runtime, conflicts: [] };
-    if (snapshotEqual(runtime, previous))
+    if (sameFileBytes(runtime, previous))
         return { content: base, conflicts: [] };
     return { content: base, conflicts: ["/"] };
+}
+
+// A change in file mode can pair a saved text observation with a new byte snapshot.
+export function sameFileBytes(
+    left: ConfigSnapshot,
+    right: ConfigSnapshot,
+): boolean {
+    if (typeof left === "string" && right !== null && typeof right === "object")
+        return (
+            Buffer.byteLength(left) === right.size &&
+            createHash("sha256").update(left).digest("hex") === right.sha256
+        );
+    if (typeof right === "string" && left !== null && typeof left === "object")
+        return sameFileBytes(right, left);
+    return snapshotEqual(left, right);
 }
 
 /** Binary values are never interpreted as secret templates or printed as file content. */
@@ -251,12 +307,19 @@ export class FileSecrets {
     private readonly validated = new Set<string>();
     private readonly tokenized = new Map<string, string>();
     private tokenizedBytes = 0;
-    constructor(private readonly text: ConfigSecrets) {}
+    constructor(
+        private readonly text: ConfigSecrets,
+        private readonly copyFile: (relative: string) => boolean = () => false,
+    ) {}
     private validationKey(relative: string, content: string): string {
         return `${relative}\0${createHash("sha256").update(content).digest("hex")}`;
     }
     assertTemplate(relative: string, content: ConfigSnapshot): void {
         if (typeof content === "string") {
+            if (this.copyFile(relative)) {
+                if (content.includes(secretMarker)) copySecret();
+                return;
+            }
             const key = this.validationKey(relative, content);
             if (this.validated.has(key)) return;
             this.text.assertTemplate(relative, content);
@@ -273,6 +336,10 @@ export class FileSecrets {
         templates?: string[],
     ): ConfigSnapshot {
         if (typeof content !== "string") return content;
+        if (this.copyFile(relative)) {
+            this.assertTemplate(relative, content);
+            return content;
+        }
         if (
             !content.includes("${secret:") &&
             this.validated.has(this.validationKey(relative, content))
@@ -319,6 +386,10 @@ export class FileSecrets {
     }
     inject(relative: string, content: ConfigSnapshot): ConfigSnapshot {
         if (typeof content !== "string") return content;
+        if (this.copyFile(relative)) {
+            this.assertTemplate(relative, content);
+            return content;
+        }
         if (
             relative !== "server.properties" &&
             (!this.text.hasSecrets || !content.includes("${secret:"))
@@ -336,7 +407,12 @@ export class FileSecrets {
     }
 }
 export async function loadFileSecrets(
-    ...args: Parameters<typeof loadConfigSecrets>
+    projectDir: string,
+    references: Parameters<typeof loadConfigSecrets>[1],
+    copyFile?: (relative: string) => boolean,
 ): Promise<FileSecrets> {
-    return new FileSecrets(await loadConfigSecrets(...args));
+    return new FileSecrets(
+        await loadConfigSecrets(projectDir, references),
+        copyFile,
+    );
 }

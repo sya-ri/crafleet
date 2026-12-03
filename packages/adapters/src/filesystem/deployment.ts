@@ -164,14 +164,14 @@ export class NodeDeploymentManager {
         };
     }
     private config(installation?: Installation): NodeConfigManager {
+        const manifest = installation?.manifest ?? this.context.manifest;
         return new NodeConfigManager(
             this.context.dir,
-            (installation?.manifest ?? this.context.manifest).secrets,
-            (installation?.manifest ?? this.context.manifest).files
-                ? "files"
-                : "config",
+            manifest.secrets,
+            manifest.files ? "files" : "config",
             this.checkpoint,
             this.options.onProgress,
+            { patterns: manifest.files?.patterns },
         );
     }
     private get journalFile(): string {

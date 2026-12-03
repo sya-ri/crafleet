@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
     configCandidateRules,
     selectConfigCandidate,
+    selectCopyCandidate,
 } from "./config-candidates.js";
 import { newProject, ProjectSchema, validateProject } from "./project.js";
 
@@ -85,6 +86,45 @@ describe("configuration candidate patterns", () => {
         ).toBe("plugins/Example");
         expect(configCandidateRules(["config.yml"])[0]?.root).toBe("");
         expect(selectConfigCandidate("a.yml", [])).toBe(false);
+    });
+
+    it("uses the last matching entry for selection and copy mode", () => {
+        const rules = configCandidateRules([
+            { pattern: "plugins/Game/**/*.yml", mode: "copy" },
+            { pattern: "plugins/Game/config.yml", mode: "merge" },
+            { pattern: "plugins/Game/private/**", mode: "exclude" },
+            { pattern: "plugins/Game/private/public.yml", mode: "copy" },
+            "plugins/Game/legacy.yml",
+            "!plugins/Game/hidden.yml",
+        ]);
+        expect(selectConfigCandidate("plugins/Game/data.yml", rules)).toBe(
+            true,
+        );
+        expect(selectCopyCandidate("plugins/Game/data.yml", rules)).toBe(true);
+        expect(selectConfigCandidate("plugins/Game/config.yml", rules)).toBe(
+            true,
+        );
+        expect(selectCopyCandidate("plugins/Game/config.yml", rules)).toBe(
+            false,
+        );
+        expect(
+            selectConfigCandidate("plugins/Game/private/secret.yml", rules),
+        ).toBe(false);
+        expect(
+            selectCopyCandidate("plugins/Game/private/secret.yml", rules),
+        ).toBe(false);
+        expect(
+            selectCopyCandidate("plugins/Game/private/public.yml", rules),
+        ).toBe(true);
+        expect(selectConfigCandidate("plugins/Game/legacy.yml", rules)).toBe(
+            true,
+        );
+        expect(selectCopyCandidate("plugins/Game/legacy.yml", rules)).toBe(
+            false,
+        );
+        expect(selectConfigCandidate("plugins/Game/hidden.yml", rules)).toBe(
+            false,
+        );
     });
 
     it.each([

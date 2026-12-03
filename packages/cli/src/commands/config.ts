@@ -47,6 +47,7 @@ export function registerConfigCommands(
                     onWarning: context.onWarning,
                     force: Boolean(command.opts().force),
                     mode,
+                    patterns: project.manifest.files?.patterns,
                 },
             ),
         };

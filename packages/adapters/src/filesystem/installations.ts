@@ -431,7 +431,10 @@ async function preflightInstallations(
                     input.manifest.files ? "files" : "config",
                     undefined,
                     onProgress,
-                    defaults.bases,
+                    {
+                        baseOverrides: defaults.bases,
+                        patterns: input.manifest.files?.patterns,
+                    },
                 );
                 const prepared = preparedConfigs?.get(input.project.dir);
                 const config =
@@ -1173,7 +1176,10 @@ export function installProjects(
                         input.manifest.files ? "files" : "config",
                         undefined,
                         options.onProgress,
-                        input.defaults.bases,
+                        {
+                            baseOverrides: input.defaults.bases,
+                            patterns: input.manifest.files?.patterns,
+                        },
                     ).retainPrepared(input.config);
                 }
                 for (const project of projects)

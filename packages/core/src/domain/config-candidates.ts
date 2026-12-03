@@ -8,10 +8,16 @@ import {
 
 export interface ConfigCandidateRule {
     include: boolean;
+    mode?: ConfigFileMode;
     root: string;
     maxDirectoryDepth: number;
     matches: (relative: string) => boolean;
 }
+
+export type ConfigFileMode = "copy" | "merge" | "exclude";
+export type ConfigFilePattern =
+    | string
+    | { pattern: string; mode: ConfigFileMode };
 
 function invalidPattern(): never {
     throw new CrafleetError(
@@ -23,20 +29,23 @@ function invalidPattern(): never {
 
 /** Compile ordered rules without allowing discovery outside the runtime tree. */
 export function configCandidateRules(
-    patterns: readonly string[],
+    patterns: readonly ConfigFilePattern[],
     settings: RuntimeSettings = DEFAULT_SETTINGS,
 ): ConfigCandidateRule[] {
     if (patterns.length > settingLimit(settings, "files.maxPatterns"))
         invalidPattern();
-    return patterns.map((value) => {
+    return patterns.map((entry) => {
+        const value = typeof entry === "string" ? entry : entry.pattern;
         if (
             !value ||
             value.length > settingLimit(settings, "files.maxPatternChars") ||
             value.startsWith("!!")
         )
             invalidPattern();
-        const include = !value.startsWith("!");
-        const pattern = (include ? value : value.slice(1))
+        const mode = typeof entry === "string" ? undefined : entry.mode;
+        const negated = value.startsWith("!");
+        const include = !negated && mode !== "exclude";
+        const pattern = (negated ? value.slice(1) : value)
             .replaceAll("\\", "/")
             .replace(/^\.\//u, "");
         const segments = pattern.split("/");
@@ -57,6 +66,7 @@ export function configCandidateRules(
         try {
             return {
                 include,
+                ...(mode === undefined ? {} : { mode }),
                 root,
                 maxDirectoryDepth: segments.includes("**")
                     ? Number.POSITIVE_INFINITY
@@ -82,7 +92,15 @@ export function selectConfigCandidate(
     rules: readonly ConfigCandidateRule[],
     included = false,
 ): boolean {
-    for (const rule of rules)
-        if (rule.matches(relative)) included = rule.include;
-    return included;
+    return (
+        rules.findLast((rule) => rule.matches(relative))?.include ?? included
+    );
+}
+
+export function selectCopyCandidate(
+    relative: string,
+    rules: readonly ConfigCandidateRule[],
+): boolean {
+    const rule = rules.findLast((candidate) => candidate.matches(relative));
+    return rule?.include === true && rule.mode === "copy";
 }

@@ -26,12 +26,27 @@ With `--force`, reads cannot include unsaved in-memory data or guarantee a consi
 files:
     patterns:
         - server.properties
-        - plugins/MyPlugin/config.yml
-        - plugins/MyPlugin/progress/**/*.yml
+        - pattern: plugins/MyPlugin/config.yml
+          mode: merge
+        - pattern: plugins/MyPlugin/progress/**/*.yml
+          mode: copy
         - world/**
         - server-icon.png
-        - "!**/session.lock"
+        - pattern: "**/session.lock"
+          mode: exclude
 ```
+
+The last matching entry controls both selection and mode. String globs still work alongside object entries.
+
+| Mode | Behavior |
+| --- | --- |
+| `merge` | Use normal managed-file handling, including structured merging for supported formats. A plain string glob has the same behavior. |
+| `copy` | Compare by hash and copy exact bytes. Changes on one side can be carried forward, and differing changes on both sides conflict. |
+| `exclude` | Exclude the path from new-file discovery, like a `!` string rule. Existing managed files stay tracked. |
+
+Use this for generated data or assets that contain no credentials. Copy files skip structured parsing and secret substitution. Secret placeholders are rejected. Keep `server.properties`, `config/paper-global.yml`, `eula.txt`, and destinations listed under `files.defaults` under their normal handling. Adding or removing a copy rule reuses the previous comparison by matching bytes.
+
+When converting an existing deployment, its previous text snapshots still belong to the first deployment journal. If that deployment reaches `state.maxDeployJournalBytes`, raise the limit for the migration using `--set state.maxDeployJournalBytes=<bytes>`. Subsequent observations for copy files store hashes.
 
 Omitted `patterns` keeps standard configuration candidates; an explicit list replaces them, and `[]` disables new-file discovery. Rules are runtime-relative, case-sensitive, and include hidden files. They support `*`, `**`, `?`, character classes, and `!` exclusions; the last match wins. Use `/` separators without the `runtime/` prefix. Absolute paths, parent traversal, regex, braces, and extglobs are unsupported. JARs and symlink targets are excluded; narrow roots keep discovery within its bounds.
 

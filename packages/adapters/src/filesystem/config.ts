@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import {
+    COPY_RESTRICTED_PATHS,
     type ConfigBundle,
     type ConfigBundleFile,
     type ConfigCandidate,
@@ -9,6 +10,7 @@ import {
     type ConfigCaptureResult,
     type ConfigDiff,
     type ConfigFileInfo,
+    type ConfigFilePattern,
     type ConfigSnapshot,
     type ConfigState,
     CrafleetError,
@@ -20,6 +22,7 @@ import {
     progressStep,
     type SecretReference,
     selectConfigCandidate,
+    selectCopyCandidate,
     snapshotEqual,
 } from "@crafleet/core";
 import { parseDocument } from "yaml";
@@ -37,11 +40,12 @@ import {
 import { mapConcurrentReads } from "./concurrent.js";
 import {
     type FileSecrets as ConfigSecrets,
-    loadFileSecrets as loadConfigSecrets,
+    loadFileSecrets,
     mergeFileContent as mergeConfigDocuments,
     objectPath,
     readFileContent,
     retainObject,
+    sameFileBytes,
     streamFile,
     writeFileContent,
 } from "./file-content.js";
@@ -194,6 +198,8 @@ async function writeManagedText(
 
 /** Store observed runtime separately from the saved base so undeployed edits survive capture. */
 export class NodeConfigManager {
+    private readonly baseOverrides: ReadonlyMap<string, string>;
+    private readonly copyRules: ReturnType<typeof configCandidateRules>;
     readonly projectDir: string;
     private readonly baseDir: string;
     private readonly runtimeDir: string;
@@ -208,9 +214,19 @@ export class NodeConfigManager {
         readonly mode: "config" | "files" = "config",
         private readonly checkpoint?: (stage: string) => Promise<void>,
         readonly onProgress?: import("@crafleet/core").ProgressObserver,
-        private readonly baseOverrides: ReadonlyMap<string, string> = new Map(),
+        options: {
+            baseOverrides?: ReadonlyMap<string, string>;
+            patterns?: readonly ConfigFilePattern[] | undefined;
+        } = {},
     ) {
         this.projectDir = path.resolve(projectDir);
+        this.baseOverrides = options.baseOverrides ?? new Map();
+        const patterns = options.patterns ?? [];
+        this.copyRules = patterns.some(
+            (entry) => typeof entry !== "string" && entry.mode === "copy",
+        )
+            ? configCandidateRules(patterns)
+            : [];
         this.baseDir = path.join(this.projectDir, this.mode);
         this.runtimeDir = path.join(this.projectDir, "runtime");
         this.stateDir = path.join(this.projectDir, ".crafleet");
@@ -225,6 +241,27 @@ export class NodeConfigManager {
             withSettingsMethods(this, captureRuntimeSettings());
     }
 
+    private isCopy(relative: string): boolean {
+        if (
+            this.mode !== "files" ||
+            !selectCopyCandidate(relative, this.copyRules)
+        )
+            return false;
+        if (COPY_RESTRICTED_PATHS.includes(relative.toLowerCase()))
+            throw new CrafleetError(
+                "FILES_COPY_PATH",
+                "This file requires configuration checks and cannot use copy mode.",
+                2,
+            );
+        return true;
+    }
+
+    private loadSecrets(): Promise<ConfigSecrets> {
+        return loadFileSecrets(this.projectDir, this.references, (relative) =>
+            this.isCopy(relative),
+        );
+    }
+
     private read(root: string, relative: string): Promise<ConfigSnapshot> {
         const override =
             root === this.baseDir
@@ -232,7 +269,7 @@ export class NodeConfigManager {
                 : undefined;
         if (override !== undefined) return Promise.resolve(override);
         return this.mode === "files"
-            ? readFileContent(root, relative)
+            ? readFileContent(root, relative, this.isCopy(relative))
             : readManagedText(root, relative);
     }
     private write(
@@ -251,9 +288,8 @@ export class NodeConfigManager {
         return writeManagedText(root, relative, content);
     }
     private format(relative: string, ...values: ConfigSnapshot[]) {
-        return values.some(
-            (value) => typeof value === "object" && value !== null,
-        )
+        return this.isCopy(relative) ||
+            values.some((value) => typeof value === "object" && value !== null)
             ? ("binary" as const)
             : configFormat(relative);
     }
@@ -278,7 +314,13 @@ export class NodeConfigManager {
             secrets.assertTemplate(relative, base);
             return { content: base, conflicts: [] };
         }
-        return mergeConfigDocuments(relative, previous, base, runtime);
+        return mergeConfigDocuments(
+            relative,
+            previous,
+            base,
+            runtime,
+            this.isCopy(relative),
+        );
     }
     private async retain(
         files: readonly {
@@ -286,18 +328,27 @@ export class NodeConfigManager {
             base: ConfigSnapshot;
             runtime: ConfigSnapshot;
         }[],
+        verifyExisting = true,
     ): Promise<void> {
+        const seen = new Set<string>();
         for (const file of files) {
             for (const [root, content] of [
                 [this.baseDir, file.base],
                 [this.runtimeDir, file.runtime],
             ] as const) {
-                if (typeof content === "object" && content !== null)
+                if (
+                    typeof content === "object" &&
+                    content !== null &&
+                    !seen.has(content.sha256)
+                ) {
                     await retainObject(
                         this.projectDir,
                         await assertNoSymlinks(root, file.relative),
                         content,
+                        verifyExisting,
                     );
+                    seen.add(content.sha256);
+                }
             }
         }
     }
@@ -546,11 +597,11 @@ export class NodeConfigManager {
                     observed,
                     runtime,
                     content: merged.content,
-                    baseChanged: !snapshotEqual(
+                    baseChanged: !sameFileBytes(
                         base,
                         appliedBase === undefined ? observed : appliedBase,
                     ),
-                    runtimeChanged: !snapshotEqual(runtime, observed),
+                    runtimeChanged: !sameFileBytes(runtime, observed),
                     ...(this.mode === "files"
                         ? {
                               sizes: {
@@ -625,10 +676,7 @@ export class NodeConfigManager {
                 await this.assertNotExample(relative);
                 return this.mutate(async () => {
                     const state = await this.state();
-                    const secrets = await loadConfigSecrets(
-                        this.projectDir,
-                        this.references,
-                    );
+                    const secrets = await this.loadSecrets();
                     const base = await this.read(this.baseDir, relative);
                     const raw = await this.read(this.runtimeDir, relative);
                     if (base === null && raw === null)
@@ -732,7 +780,7 @@ export class NodeConfigManager {
                 const state = await this.state();
                 return this.snapshot(
                     state,
-                    await loadConfigSecrets(this.projectDir, this.references),
+                    await this.loadSecrets(),
                     [],
                     new Set(),
                     () => true,
@@ -909,10 +957,7 @@ export class NodeConfigManager {
             "Preparing managed files",
             async () => {
                 const state = await this.state();
-                const secrets = await loadConfigSecrets(
-                    this.projectDir,
-                    this.references,
-                );
+                const secrets = await this.loadSecrets();
                 const files = await this.snapshot(state, secrets);
                 if (files.some((file) => file.conflicts.length > 0))
                     throw new CrafleetError(
@@ -941,10 +986,7 @@ export class NodeConfigManager {
             "assertUnchanged",
             "Verifying managed files have not changed",
             async () => {
-                const secrets = await loadConfigSecrets(
-                    this.projectDir,
-                    this.references,
-                );
+                const secrets = await this.loadSecrets();
                 await this.unchanged(
                     this.checkedBundle(input, secrets),
                     secrets,
@@ -954,13 +996,11 @@ export class NodeConfigManager {
         );
     }
     async retainPrepared(input: ConfigBundle): Promise<void> {
-        const secrets = await loadConfigSecrets(
-            this.projectDir,
-            this.references,
-        );
+        const secrets = await this.loadSecrets();
         const bundle = this.checkedBundle(input, secrets);
         await this.unchanged(bundle, secrets);
-        await this.retain(bundle.files);
+        // The complete bundle's object hashes are checked together below.
+        await this.retain(bundle.files, false);
         await this.assertObjects(bundle);
         await secrets.persist();
     }
@@ -973,10 +1013,7 @@ export class NodeConfigManager {
             async () => {
                 if (this.mode !== "files") return;
                 await this.mutate(async () => {
-                    const secrets = await loadConfigSecrets(
-                        this.projectDir,
-                        this.references,
-                    );
+                    const secrets = await this.loadSecrets();
                     const bundle = this.checkedBundle(input, secrets);
                     const next = cloneState(bundle.state);
                     for (const file of bundle.files) {
@@ -1026,10 +1063,7 @@ export class NodeConfigManager {
             "prepareRestoredBundle",
             "Preparing restored files",
             async () => {
-                const secrets = await loadConfigSecrets(
-                    this.projectDir,
-                    this.references,
-                );
+                const secrets = await this.loadSecrets();
                 const bundle = validateConfigBundle(input);
                 return this.checkedBundle(
                     rebindProject
@@ -1190,10 +1224,7 @@ export class NodeConfigManager {
                         stale();
                     const expected = cloneState(before.state);
                     const names = new Set<string>();
-                    const secrets = await loadConfigSecrets(
-                        this.projectDir,
-                        this.references,
-                    );
+                    const secrets = await this.loadSecrets();
                     let complete = true;
                     const inspected = new Map<string, ConfigSnapshot>();
                     for (const file of before.files) {
@@ -1301,10 +1332,7 @@ export class NodeConfigManager {
             async () => {
                 const operation = async () => {
                     const state = await this.state();
-                    const secrets = await loadConfigSecrets(
-                        this.projectDir,
-                        this.references,
-                    );
+                    const secrets = await this.loadSecrets();
                     const initial = new Set<string>();
                     const examples = await this.exampleSources();
                     const declaredCandidates =
@@ -1430,10 +1458,7 @@ export class NodeConfigManager {
                             "The configuration is not tracked.",
                             3,
                         );
-                    const secrets = await loadConfigSecrets(
-                        this.projectDir,
-                        this.references,
-                    );
+                    const secrets = await this.loadSecrets();
                     const file = (await this.snapshot(state, secrets)).find(
                         (entry) => entry.relative === relative,
                     );
@@ -1470,10 +1495,7 @@ export class NodeConfigManager {
             "Applying managed files",
             async () => {
                 await this.mutate(async () => {
-                    const secrets = await loadConfigSecrets(
-                        this.projectDir,
-                        this.references,
-                    );
+                    const secrets = await this.loadSecrets();
                     const bundle = this.checkedBundle(input, secrets);
                     await this.assertObjects(bundle);
                     await this.unchanged(bundle, secrets, paths);
@@ -1573,10 +1595,7 @@ export class NodeConfigManager {
     }
 
     private async restorePlan(input: ConfigBundle, paths?: readonly string[]) {
-        const secrets = await loadConfigSecrets(
-            this.projectDir,
-            this.references,
-        );
+        const secrets = await this.loadSecrets();
         const bundle = this.checkedBundle(input, secrets);
         await this.assertObjects(bundle);
         const oldState = cloneState(bundle.state);
@@ -1697,7 +1716,7 @@ export class NodeConfigManager {
 export async function discoverConfigCandidates(
     runtimeDir: string,
     kind: "paper" | "velocity",
-    patterns?: readonly string[],
+    patterns?: readonly ConfigFilePattern[],
     rejectLinks = false,
 ): Promise<ConfigCandidate[]> {
     const rules = configCandidateRules(patterns ?? []);
