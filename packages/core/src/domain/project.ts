@@ -1,5 +1,8 @@
 import { type } from "arktype";
-import { configCandidateRules } from "./config-candidates.js";
+import {
+    configCandidateRules,
+    selectConfigCandidate,
+} from "./config-candidates.js";
 import { CrafleetError } from "./errors.js";
 import { fileDefaultEntries } from "./file-defaults.js";
 import {
@@ -112,6 +115,7 @@ export const ProjectSchema = type({
     "files?": {
         "+": "reject",
         "patterns?": "string[]",
+        "copy?": "string[]",
         "defaults?": { "[string]": Nonempty },
     },
     "backup?": {
@@ -131,6 +135,11 @@ export const ProjectSchema = type({
     },
 });
 export type ProjectManifest = typeof ProjectSchema.infer;
+export const COPY_RESTRICTED_PATHS: readonly string[] = [
+    "server.properties",
+    "config/paper-global.yml",
+    "eula.txt",
+];
 export type ProjectSecretReference = typeof SecretSchema.infer;
 export const WorkspaceSchema = type({
     "+": "reject",
@@ -232,7 +241,28 @@ export function validateProject(
     flattenSettings(result.settings);
     configCandidateRules(result.config?.files ?? [], settings);
     configCandidateRules(result.files?.patterns ?? [], settings);
-    fileDefaultEntries(result.files?.defaults);
+    const copyRules = configCandidateRules(result.files?.copy ?? [], settings);
+    if (
+        COPY_RESTRICTED_PATHS.some((relative) =>
+            selectConfigCandidate(relative, copyRules),
+        )
+    )
+        throw new CrafleetError(
+            "FILES_COPY_PATH",
+            "files.copy cannot select server.properties, config/paper-global.yml or eula.txt, which require configuration checks.",
+            2,
+        );
+    const defaults = fileDefaultEntries(result.files?.defaults);
+    if (
+        defaults.some(({ relative }) =>
+            selectConfigCandidate(relative, copyRules),
+        )
+    )
+        throw new CrafleetError(
+            "FILES_COPY_DEFAULT",
+            "files.copy and files.defaults cannot select the same destination. Defaults require structured merging.",
+            2,
+        );
     if (Array.isArray(result.files) || (result.files && result.config))
         throw new CrafleetError(
             "INVALID_INPUT",

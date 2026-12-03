@@ -210,6 +210,9 @@ async function guard(
         current.dir,
         current.manifest.secrets,
         current.manifest.files ? "files" : "config",
+        undefined,
+        undefined,
+        { copy: current.manifest.files?.copy },
     ).list();
     if (
         !allowManaged &&

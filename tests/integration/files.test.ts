@@ -25,6 +25,104 @@ afterEach(cleanupBackupTestDirectories);
 const binary = (size: number, value = 0x81) => Buffer.alloc(size, value);
 
 describe("managed files", () => {
+    it("changes a managed text file to byte copies without discarding runtime edits", async () => {
+        const root = await backupTestDirectory();
+        const relative = "plugin/data.yml";
+        const original = "count: 1\n";
+        await put(root, `files/${relative}`, original);
+        const structured = new NodeFilesManager(root);
+        await structured.apply(await structured.prepare());
+
+        const copied = new NodeFilesManager(
+            root,
+            {},
+            { copy: ["plugin/*.yml"] },
+        );
+        const raw = Buffer.from([0xef, 0xbb, 0xbf, 0xff, 0x0d, 0x0a, 0]);
+        await put(root, `runtime/${relative}`, raw);
+        const pending = await copied.prepare();
+        expect(pending.files[0]).toMatchObject({
+            relative,
+            format: "binary",
+            content: { kind: "binary", size: raw.length },
+        });
+        await copied.apply(pending);
+        expect(await readFile(path.join(root, "runtime", relative))).toEqual(
+            raw,
+        );
+        expect(await readFile(path.join(root, "files", relative), "utf8")).toBe(
+            original,
+        );
+
+        await put(root, `files/${relative}`, "count: 2\n");
+        await put(root, `runtime/${relative}`, "count: 3\n");
+        await expect(copied.prepare()).rejects.toMatchObject({
+            code: "CONFIG_CONFLICT",
+        });
+    });
+
+    it("round-trips a copy selection back to structured configuration", async () => {
+        const root = await backupTestDirectory();
+        await put(root, "files/data.yml", "a: 1\nb: 2\n");
+        const copied = new NodeFilesManager(root, {}, { copy: ["data.yml"] });
+        await copied.apply(await copied.prepare());
+        const structured = new NodeFilesManager(root);
+        await put(root, "runtime/data.yml", "a: 3\nb: 2\n");
+        const pending = await structured.prepare();
+        expect(pending.files[0]?.content).toBe("a: 3\nb: 2\n");
+        await structured.apply(pending);
+        await expect(structured.prepare()).resolves.toBeDefined();
+    });
+
+    it("checks placeholders in copy files and protects core settings from copy rules", async () => {
+        const root = await backupTestDirectory();
+        await put(
+            root,
+            "files/data.yml",
+            Buffer.concat([
+                Buffer.alloc(1024 * 1024 - 4, 0x61),
+                Buffer.from(`\${secret:AUTH}`),
+            ]),
+        );
+        const copied = new NodeFilesManager(root, {}, { copy: ["data.yml"] });
+        await expect(copied.prepare()).rejects.toMatchObject({
+            code: "FILES_COPY_SECRET",
+        });
+        expect(() =>
+            validateProject({
+                ...newProject("paper", "paper", "latest"),
+                files: { copy: ["**/*.yml"] },
+            }),
+        ).toThrow("config/paper-global.yml");
+        expect(() =>
+            validateProject({
+                ...newProject("paper", "paper", "latest"),
+                files: {
+                    copy: ["data.yml"],
+                    defaults: { "data.yml": "files/data.example.yml" },
+                },
+            }),
+        ).toThrow("files.defaults");
+    });
+
+    it("checks an existing copy object before retaining a prepared bundle", async () => {
+        const root = await backupTestDirectory();
+        const copied = new NodeFilesManager(root, {}, { copy: ["data.yml"] });
+        await put(root, "files/data.yml", "count: 1\n");
+        const bundle = await copied.prepare();
+        const object = bundle.files[0]?.base;
+        if (!object || typeof object !== "object")
+            throw new Error("Expected a copied file object");
+        await put(
+            root,
+            `.crafleet/file-objects/${object.sha256}`,
+            "count: 2\n",
+        );
+        await expect(copied.retainPrepared(bundle)).rejects.toMatchObject({
+            code: "CONFIG_CHANGED",
+        });
+    });
+
     it("keeps declared discovery exclusions and an empty candidate list when --include is used", async () => {
         const root = await backupTestDirectory();
         await put(root, "runtime/plugins/Game/data.yml", "value: public\n");

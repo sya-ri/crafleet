@@ -79,6 +79,9 @@ export async function diagnoseProject(
             dir,
             project.manifest.secrets,
             project.manifest.files ? "files" : "config",
+            undefined,
+            undefined,
+            { copy: project.manifest.files?.copy },
         );
         const diff = await config.diff();
         add({

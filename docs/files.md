@@ -31,7 +31,15 @@ files:
         - world/**
         - server-icon.png
         - "!**/session.lock"
+    copy:
+        - plugins/MyPlugin/progress/**/*.yml
 ```
+
+`files.copy` selects already managed paths with the same ordered globs as `files.patterns`. Matching files are compared by hash and copied byte for byte. A change on only one side can be carried forward, while differing changes on both sides are reported as a conflict. The files participate in capture and stopped deployment like other binary assets.
+
+Use this for generated data or assets that contain no credentials. Copy files skip structured parsing and secret substitution. Secret placeholders are rejected. Keep `server.properties`, `config/paper-global.yml`, `eula.txt`, and destinations listed under `files.defaults` under their normal handling. Adding or removing a copy rule reuses the previous comparison by matching bytes.
+
+When converting an existing deployment, its previous text snapshots still belong to the first deployment journal. If that deployment reaches `state.maxDeployJournalBytes`, raise the limit for the migration using `--set state.maxDeployJournalBytes=<bytes>`. Subsequent observations for copy files store hashes.
 
 Omitted `patterns` keeps standard configuration candidates; an explicit list replaces them, and `[]` disables new-file discovery. Rules are runtime-relative, case-sensitive, and include hidden files. They support `*`, `**`, `?`, character classes, and `!` exclusions; the last match wins. Use `/` separators without the `runtime/` prefix. Absolute paths, parent traversal, regex, braces, and extglobs are unsupported. JARs and symlink targets are excluded; narrow roots keep discovery within its bounds.
 

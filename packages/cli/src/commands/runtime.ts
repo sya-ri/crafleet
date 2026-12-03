@@ -595,6 +595,7 @@ export function registerRuntimeCommands(
                                   {
                                       home: project.home,
                                       lockRoot: project.lockRoot,
+                                      copy: project.manifest.files?.copy,
                                   },
                               ).recoverCapture(dryRun)
                             : { recovered: false };
