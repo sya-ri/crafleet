@@ -26,15 +26,23 @@ With `--force`, reads cannot include unsaved in-memory data or guarantee a consi
 files:
     patterns:
         - server.properties
-        - plugins/MyPlugin/config.yml
+        - pattern: plugins/MyPlugin/config.yml
+          mode: merge
         - pattern: plugins/MyPlugin/progress/**/*.yml
           mode: copy
         - world/**
         - server-icon.png
-        - "!**/session.lock"
+        - pattern: "**/session.lock"
+          mode: exclude
 ```
 
-An entry with `pattern` and `mode: copy` selects a file for discovery and handles it as bytes. The last matching entry controls both selection and mode. A later string pattern restores standard handling, and a later exclusion removes the path from discovery. Copy files are compared by hash. A change on one side can be carried forward, and differing changes on both sides are reported as a conflict. Copy files participate in capture and stopped deployment like other binary assets.
+The last matching entry controls both selection and mode. String globs still work alongside object entries.
+
+| Mode | Behavior |
+| --- | --- |
+| `merge` | Use normal managed-file handling, including structured merging for supported formats. A plain string glob has the same behavior. |
+| `copy` | Compare by hash and copy exact bytes. Changes on one side can be carried forward, and differing changes on both sides conflict. |
+| `exclude` | Exclude the path from new-file discovery, like a `!` string rule. Existing managed files stay tracked. |
 
 Use this for generated data or assets that contain no credentials. Copy files skip structured parsing and secret substitution. Secret placeholders are rejected. Keep `server.properties`, `config/paper-global.yml`, `eula.txt`, and destinations listed under `files.defaults` under their normal handling. Adding or removing a copy rule reuses the previous comparison by matching bytes.
 

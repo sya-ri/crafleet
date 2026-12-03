@@ -222,7 +222,9 @@ export class NodeConfigManager {
         this.projectDir = path.resolve(projectDir);
         this.baseOverrides = options.baseOverrides ?? new Map();
         const patterns = options.patterns ?? [];
-        this.copyRules = patterns.some((entry) => typeof entry !== "string")
+        this.copyRules = patterns.some(
+            (entry) => typeof entry !== "string" && entry.mode === "copy",
+        )
             ? configCandidateRules(patterns)
             : [];
         this.baseDir = path.join(this.projectDir, this.mode);

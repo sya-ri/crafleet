@@ -8,13 +8,16 @@ import {
 
 export interface ConfigCandidateRule {
     include: boolean;
-    mode?: "copy";
+    mode?: ConfigFileMode;
     root: string;
     maxDirectoryDepth: number;
     matches: (relative: string) => boolean;
 }
 
-export type ConfigFilePattern = string | { pattern: string; mode: "copy" };
+export type ConfigFileMode = "copy" | "merge" | "exclude";
+export type ConfigFilePattern =
+    | string
+    | { pattern: string; mode: ConfigFileMode };
 
 function invalidPattern(): never {
     throw new CrafleetError(
@@ -39,8 +42,10 @@ export function configCandidateRules(
             value.startsWith("!!")
         )
             invalidPattern();
-        const include = !value.startsWith("!");
-        const pattern = (include ? value : value.slice(1))
+        const mode = typeof entry === "string" ? undefined : entry.mode;
+        const negated = value.startsWith("!");
+        const include = !negated && mode !== "exclude";
+        const pattern = (negated ? value.slice(1) : value)
             .replaceAll("\\", "/")
             .replace(/^\.\//u, "");
         const segments = pattern.split("/");
@@ -61,7 +66,7 @@ export function configCandidateRules(
         try {
             return {
                 include,
-                ...(typeof entry === "string" ? {} : { mode: entry.mode }),
+                ...(mode === undefined ? {} : { mode }),
                 root,
                 maxDirectoryDepth: segments.includes("**")
                     ? Number.POSITIVE_INFINITY

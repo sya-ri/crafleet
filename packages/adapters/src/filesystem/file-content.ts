@@ -41,7 +41,7 @@ const secretMarkerBytes = Buffer.from(secretMarker);
 function copySecret(): never {
     throw new CrafleetError(
         "FILES_COPY_SECRET",
-        "A file selected in copy mode contains a secret placeholder. Use a string pattern to manage it as a secret template.",
+        "A file selected in copy mode contains a secret placeholder. Use merge mode or a string pattern to manage it as a secret template.",
         3,
     );
 }

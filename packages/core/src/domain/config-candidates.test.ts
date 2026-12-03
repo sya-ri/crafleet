@@ -91,9 +91,11 @@ describe("configuration candidate patterns", () => {
     it("uses the last matching entry for selection and copy mode", () => {
         const rules = configCandidateRules([
             { pattern: "plugins/Game/**/*.yml", mode: "copy" },
-            "plugins/Game/config.yml",
-            "!plugins/Game/private/**",
+            { pattern: "plugins/Game/config.yml", mode: "merge" },
+            { pattern: "plugins/Game/private/**", mode: "exclude" },
             { pattern: "plugins/Game/private/public.yml", mode: "copy" },
+            "plugins/Game/legacy.yml",
+            "!plugins/Game/hidden.yml",
         ]);
         expect(selectConfigCandidate("plugins/Game/data.yml", rules)).toBe(
             true,
@@ -114,6 +116,15 @@ describe("configuration candidate patterns", () => {
         expect(
             selectCopyCandidate("plugins/Game/private/public.yml", rules),
         ).toBe(true);
+        expect(selectConfigCandidate("plugins/Game/legacy.yml", rules)).toBe(
+            true,
+        );
+        expect(selectCopyCandidate("plugins/Game/legacy.yml", rules)).toBe(
+            false,
+        );
+        expect(selectConfigCandidate("plugins/Game/hidden.yml", rules)).toBe(
+            false,
+        );
     });
 
     it.each([

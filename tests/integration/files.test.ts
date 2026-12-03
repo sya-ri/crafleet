@@ -42,8 +42,8 @@ describe("managed files", () => {
             files: {
                 patterns: [
                     { pattern: "plugins/Game/*.yml", mode: "copy" },
-                    "plugins/Game/config.yml",
-                    "!plugins/Game/private.yml",
+                    { pattern: "plugins/Game/config.yml", mode: "merge" },
+                    { pattern: "plugins/Game/private.yml", mode: "exclude" },
                 ],
             },
         });

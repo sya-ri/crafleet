@@ -16,7 +16,7 @@ const Nonempty = type("string > 0");
 const FilePatternSchema = type("string").or({
     "+": "reject",
     pattern: "string",
-    mode: "'copy'",
+    mode: "'copy' | 'merge' | 'exclude'",
 });
 const ProjectName = type(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/);
 export const SecretSchema = type({ "+": "reject", env: Nonempty }).or({
