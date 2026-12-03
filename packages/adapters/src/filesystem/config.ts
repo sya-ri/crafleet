@@ -271,9 +271,8 @@ export class NodeConfigManager {
         base: ConfigSnapshot,
         runtime: ConfigSnapshot,
     ): { content: ConfigSnapshot; conflicts: string[] } {
-        if (snapshotEqual(base, runtime)) {
-            // Equal sides need no structural merge, but every input must still
-            // pass the operation's path-, content- and secret-scoped validation.
+        if (snapshotEqual(base, runtime) || snapshotEqual(previous, runtime)) {
+            // The base is already the result, but the input still needs validation.
             secrets.assertTemplate(relative, previous);
             secrets.assertTemplate(relative, base);
             return { content: base, conflicts: [] };
@@ -768,6 +767,7 @@ export class NodeConfigManager {
     private checkedBundle(
         input: ConfigBundle,
         secrets: ConfigSecrets,
+        preparedLocally = false,
     ): ConfigBundle {
         const bundle = validateConfigBundle(input);
         if (
@@ -824,6 +824,7 @@ export class NodeConfigManager {
             ])
                 if (content !== null)
                     secrets.assertTemplate(file.relative, content);
+            if (preparedLocally) continue;
             const entry = bundle.state.files[file.relative];
             const projected =
                 entry && Object.hasOwn(entry, "appliedBase")
@@ -872,34 +873,24 @@ export class NodeConfigManager {
             bundle.files.some((file) => !tracked.has(file.relative))
         )
             stale();
-        const current = await this.snapshot(
-            state,
-            secrets,
-            [],
-            new Set(),
-            (relative) => !selected || selected.has(relative),
-        );
-        const byPath = new Map(current.map((file) => [file.relative, file]));
-        for (const file of bundle.files) {
-            if (selected && !selected.has(file.relative)) {
-                if (
-                    !snapshotEqual(
-                        await this.read(this.baseDir, file.relative),
-                        file.base,
-                    )
-                )
-                    stale();
-                continue;
-            }
-            const found = byPath.get(file.relative);
+        // Compare fresh inputs with the checked bundle. Merging them again cannot
+        // change the result if every input agrees with that bundle.
+        await mapConcurrentReads(bundle.files, async (file) => {
             if (
-                !found ||
-                !snapshotEqual(found.base, file.base) ||
-                !snapshotEqual(found.runtime, file.runtime) ||
-                !snapshotEqual(found.observed, file.observed)
+                !snapshotEqual(
+                    await this.read(this.baseDir, file.relative),
+                    file.base,
+                )
             )
                 stale();
-        }
+            if (selected && !selected.has(file.relative)) return;
+            const raw = await this.read(this.runtimeDir, file.relative);
+            const templates = [file.base, file.observed].filter(
+                (value): value is string => typeof value === "string",
+            );
+            const runtime = secrets.tokenize(file.relative, raw, templates);
+            if (!snapshotEqual(runtime, file.runtime)) stale();
+        });
     }
 
     async prepare(options: { persist?: boolean } = {}): Promise<ConfigBundle> {
@@ -925,7 +916,7 @@ export class NodeConfigManager {
                     await secrets.persist();
                 }
                 const bundle = this.bundle(state, files);
-                this.checkedBundle(bundle, secrets);
+                this.checkedBundle(bundle, secrets, true);
                 await this.unchanged(bundle, secrets);
                 return bundle;
             },
