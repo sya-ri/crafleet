@@ -25,7 +25,7 @@ export class CommandProgress {
     private advanced = 0;
     private paused = 0;
     private closed = false;
-    private completed = 0;
+    private failureReported = false;
     private pendingLines: string[] = [];
     private readonly interactive: boolean;
 
@@ -37,7 +37,6 @@ export class CommandProgress {
         ),
     ) {
         this.interactive = interactive;
-        this.safely(() => this.write(`${command}: Starting`));
         this.timer = setInterval(
             () => this.safely(() => this.tick()),
             interactive
@@ -45,7 +44,6 @@ export class CommandProgress {
                 : runtimeValue("display.progressPollMs"),
         );
         this.timer.unref();
-        this.safely(() => this.tick());
     }
 
     readonly report = (event: OperationProgress): void =>
@@ -58,15 +56,15 @@ export class CommandProgress {
                     started: previous?.started ?? Date.now(),
                 };
                 this.active.set(event.id, step);
-                if (!previous && !this.interactive)
-                    this.write(this.label(step));
             } else {
                 this.active.delete(event.id);
-                if (event.state === "complete") this.completed++;
-                this.clear();
-                this.write(
-                    `${event.state === "complete" ? "Done" : "Failed"}: ${this.label({ event, started: previous?.started ?? Date.now() })}`,
-                );
+                if (event.state === "failed" && !this.failureReported) {
+                    this.failureReported = true;
+                    this.clear();
+                    this.write(
+                        `Failed: ${this.label({ event, started: previous?.started ?? Date.now() })}`,
+                    );
+                }
             }
             this.tick();
         });
@@ -91,9 +89,10 @@ export class CommandProgress {
             this.clear();
             this.paused = 0;
             this.flush();
-            this.write(
-                `${this.command}: ${state === "complete" ? "Completed" : state === "cancelled" ? "Cancelled" : "Finished with errors"} (${this.elapsed(this.started)})`,
-            );
+            if (state === "cancelled")
+                this.write(
+                    `${this.command}: Cancelled (${this.elapsed(this.started)})`,
+                );
         });
         this.active.clear();
     }
@@ -146,7 +145,12 @@ export class CommandProgress {
     }
 
     private tick(): void {
-        if (this.closed || this.paused) return;
+        if (
+            this.closed ||
+            this.paused ||
+            Date.now() - this.started < runtimeValue("display.progressTickMs")
+        )
+            return;
         const current = [...this.active.values()].at(-1) ?? {
             event: {
                 id: "command",
@@ -155,7 +159,7 @@ export class CommandProgress {
             },
             started: this.started,
         };
-        const message = `${this.label(current)}${this.completed ? ` [${this.completed} steps completed; ${this.active.size} active]` : ""}`;
+        const message = this.label(current);
         if (!this.interactive) {
             if (
                 Date.now() - this.lastOutput >=

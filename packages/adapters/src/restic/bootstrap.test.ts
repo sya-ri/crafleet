@@ -8,6 +8,7 @@ import {
     writeBackupTestFile,
     backupZipFixture as zipFixture,
 } from "../../../../tests/integration/backup-fixtures.js";
+import { resolveRuntimeSettings, withRuntimeSettings } from "../settings.js";
 import {
     decodeVerifiedResticBzip,
     extractVerifiedResticZip,
@@ -46,9 +47,21 @@ const versionRunner = async () => ({
 describe("pinned restic bootstrap", () => {
     it("verifies compressed bytes before bounded bzip2 extraction", () => {
         const descriptor = asset(fixtureBzip);
-        expect(
-            decodeVerifiedResticBzip(fixtureBzip, descriptor).toString("utf8"),
-        ).toBe("crafleet restic fixture\n");
+        const chunks: Buffer[] = [];
+        const settings = resolveRuntimeSettings(
+            {},
+            { "files.readChunkBytes": 4 },
+        );
+        withRuntimeSettings(settings, () =>
+            decodeVerifiedResticBzip(fixtureBzip, descriptor, (chunk) =>
+                chunks.push(Buffer.from(chunk)),
+            ),
+        );
+        expect(chunks.length).toBeGreaterThan(1);
+        expect(chunks.every((chunk) => chunk.length <= 4)).toBe(true);
+        expect(Buffer.concat(chunks).toString("utf8")).toBe(
+            "crafleet restic fixture\n",
+        );
         expect(() =>
             verifyResticArchive(Buffer.from("bad"), descriptor),
         ).toThrow(/SHA256/u);
@@ -59,17 +72,26 @@ describe("pinned restic bootstrap", () => {
             }),
         ).toThrow();
         expect(() =>
-            decodeVerifiedResticBzip(fixtureBzip, descriptor, 3),
+            decodeVerifiedResticBzip(
+                fixtureBzip,
+                descriptor,
+                () => undefined,
+                3,
+            ),
         ).toThrow(/resource limits/u);
         expect(() =>
-            decodeVerifiedResticBzip(fixtureBzip, {
-                ...descriptor,
-                compression: "zip",
-            }),
+            decodeVerifiedResticBzip(
+                fixtureBzip,
+                {
+                    ...descriptor,
+                    compression: "zip",
+                },
+                () => undefined,
+            ),
         ).toThrow();
         const invalid = Buffer.from("invalid bzip2");
         expect(() =>
-            decodeVerifiedResticBzip(invalid, asset(invalid)),
+            decodeVerifiedResticBzip(invalid, asset(invalid), () => undefined),
         ).toThrow();
     });
 
@@ -82,11 +104,16 @@ describe("pinned restic bootstrap", () => {
             },
         ]);
         const file = await writeBackupTestFile(root, "restic.zip", bytes);
-        expect(
-            (
-                await extractVerifiedResticZip(file, asset(bytes, "zip"))
-            ).toString(),
-        ).toBe("fixture executable");
+        const chunks: Buffer[] = [];
+        await extractVerifiedResticZip(
+            file,
+            asset(bytes, "zip"),
+            async (chunk) => {
+                chunks.push(Buffer.from(chunk));
+            },
+        );
+        expect(Buffer.concat(chunks).toString()).toBe("fixture executable");
+        const skip = async () => undefined;
         const wrong = zipFixture([
             { name: "unexpected.exe", bytes: Buffer.from("bad") },
         ]);
@@ -95,6 +122,7 @@ describe("pinned restic bootstrap", () => {
             extractVerifiedResticZip(
                 path.join(root, "bad.zip"),
                 asset(wrong, "zip"),
+                skip,
             ),
         ).rejects.toThrow(/Unexpected/u);
         const empty = zipFixture([{ name: "folder/", bytes: Buffer.alloc(0) }]);
@@ -103,6 +131,7 @@ describe("pinned restic bootstrap", () => {
             extractVerifiedResticZip(
                 path.join(root, "empty.zip"),
                 asset(empty, "zip"),
+                skip,
             ),
         ).rejects.toThrow(/no executable/u);
         const tooMany = zipFixture(
@@ -116,6 +145,7 @@ describe("pinned restic bootstrap", () => {
             extractVerifiedResticZip(
                 path.join(root, "many.zip"),
                 asset(tooMany, "zip"),
+                skip,
             ),
         ).rejects.toThrow(/too many/u);
     });

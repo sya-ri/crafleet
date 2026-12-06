@@ -46,9 +46,9 @@ afterEach(() => {
 });
 
 describe("command progress presentation", () => {
-    it("prints immediately, throttles redirected output, and retains completed steps", () => {
+    it("reports long redirected operations periodically and omits routine start and finish lines", () => {
         reporter = new CommandProgress("install", output, false);
-        expect(text).toBe("install: Starting\n");
+        expect(text).toBe("");
         reporter.report({
             id: "download",
             message: "Downloading",
@@ -58,7 +58,7 @@ describe("command progress presentation", () => {
             completed: 0,
             total: 2048,
         });
-        expect(text).toContain("alpha: Downloading 0 B / 2.0 KiB (0s)");
+        expect(text).toBe("");
         for (let completed = 1; completed <= 100; completed++)
             reporter.report({
                 id: "download",
@@ -68,7 +68,7 @@ describe("command progress presentation", () => {
                 completed,
                 total: 2048,
             });
-        expect(text.split("\n")).toHaveLength(3);
+        expect(text).toBe("");
         vi.advanceTimersByTime(10_000);
         expect(text).toContain("100 B / 2.0 KiB (10s)");
         reporter.report({
@@ -79,9 +79,12 @@ describe("command progress presentation", () => {
             completed: 2048,
             total: 2048,
         });
-        expect(text).toContain("Done: Downloaded 2.0 KiB / 2.0 KiB (10s)");
+        expect(text).not.toContain("Downloaded");
         vi.advanceTimersByTime(10_000);
-        expect(text).toContain("1 steps completed");
+        expect(text).toContain("install: Processing (20s)");
+        const before = text;
+        reporter.finish("complete");
+        expect(text).toBe(before);
         expect(text).not.toContain("\u001b");
     });
 
@@ -95,6 +98,8 @@ describe("command progress presentation", () => {
             completed: 0,
             total: 3 * 1024 * 1024,
         });
+        expect(displays.instances).toHaveLength(0);
+        vi.advanceTimersByTime(100);
         const bar = displays.instances.at(-1);
         expect(displays.progress).toHaveBeenCalledWith(
             expect.objectContaining({ max: 3 * 1024 * 1024, size: 20 }),
@@ -167,7 +172,7 @@ describe("command progress presentation", () => {
         reporter.report({
             id: "during-prompt",
             message: "Deferred message",
-            state: "complete",
+            state: "failed",
         });
         expect(text).not.toContain("Deferred message");
         vi.advanceTimersByTime(15_000);
@@ -179,7 +184,8 @@ describe("command progress presentation", () => {
             expect.stringContaining("Beta (15s)"),
         );
         reporter.report({ id: "b", message: "Beta", state: "failed" });
-        expect(text).toContain("Failed: Beta");
+        expect(text).toContain("Failed: Deferred message");
+        expect(text).not.toContain("Failed: Beta");
         expect(displays.instances.at(-1)?.message).toHaveBeenLastCalledWith(
             expect.stringContaining("Alpha (15s)"),
         );
@@ -196,7 +202,9 @@ describe("command progress presentation", () => {
             reporter.report({ id: "x", message: "late", state: "complete" });
             vi.advanceTimersByTime(20_000);
             expect(text).toBe(before);
-            if (state !== "complete") expect(text).not.toContain(": Completed");
+            expect(text).toBe(
+                state === "cancelled" ? "check: Cancelled (0s)\n" : "",
+            );
         },
     );
 
@@ -206,8 +214,9 @@ describe("command progress presentation", () => {
             id: "bad",
             message: "unsafe\u001b[2J",
             target: "x\n\u0007",
-            state: "complete",
+            state: "failed",
         });
+        expect(text).toContain("Failed:");
         expect(text).not.toContain("\u001b");
         expect(text).not.toContain("\u0007");
         reporter.finish("failed");
@@ -219,6 +228,7 @@ describe("command progress presentation", () => {
         });
         expect(() => {
             reporter = new CommandProgress("install", output, true);
+            vi.advanceTimersByTime(100);
             reporter.finish("failed");
         }).not.toThrow();
     });

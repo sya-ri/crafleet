@@ -263,7 +263,7 @@ async function removeTemporary(file: string): Promise<void> {
 
 export async function atomicWrite(
     file: string,
-    content: string | Uint8Array,
+    content: string | Uint8Array | ((handle: FileHandle) => Promise<void>),
     mode = 0o600,
 ): Promise<void> {
     await assertNoSymlinks(path.dirname(file), path.basename(file));
@@ -275,7 +275,8 @@ export async function atomicWrite(
     const handle = await open(temporary, "wx", mode);
     try {
         try {
-            await handle.writeFile(content);
+            if (typeof content === "function") await content(handle);
+            else await handle.writeFile(content);
             await handle.sync();
         } finally {
             await handle.close();

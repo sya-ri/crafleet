@@ -296,7 +296,7 @@ describe("safe structured presentation", () => {
                 expect(output).toBe("");
                 expect(errors).toBe("");
             } else {
-                expect(errors).toContain(`${name}: Starting`);
+                expect(errors).toBe("");
                 if (name === "status") expect(output).toBe("");
                 else {
                     expect(output).toContain("beta");
@@ -353,7 +353,7 @@ describe("safe structured presentation", () => {
         expect(output).toContain("Partial results:\nStatus for 1 server.");
         expect(output.match(/ready: runner/g)).toHaveLength(1);
         expect(errors).toContain("Error [TEST]");
-        expect(errors).toContain("Finished with errors");
+        expect(errors).not.toContain("Finished with errors");
         expect(errors).not.toContain("status: Completed");
     });
 
