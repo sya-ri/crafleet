@@ -33,7 +33,7 @@ export async function readSnapshotSummaries(
     ids: string[],
     projectTag: string,
     includePaths: boolean,
-    snapshots: BackupSnapshot[],
+    onSnapshot: (snapshot: BackupSnapshot) => void,
 ): Promise<void> {
     const fields = new Set(["id", "time", "hostname", "tags"]);
     if (includePaths) fields.add("paths");
@@ -69,7 +69,7 @@ export async function readSnapshotSummaries(
                             typeof tag === "string",
                     );
                     if (!tags.includes(projectTag)) continue;
-                    snapshots.push({
+                    onSnapshot({
                         id: value.id,
                         shortId: value.id.slice(0, 8),
                         time: value.time,

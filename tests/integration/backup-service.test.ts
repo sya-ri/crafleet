@@ -6,6 +6,10 @@ import {
     validateBackupMetadata,
     validateBackupRelativePath,
 } from "../../packages/adapters/src/restic/backup-service.js";
+import {
+    resolveRuntimeSettings,
+    withRuntimeSettings,
+} from "../../packages/adapters/src/settings.js";
 import type { BackupConfig } from "../../packages/core/src/domain/backup.js";
 import {
     backupTestDirectory,
@@ -402,6 +406,41 @@ describe("backup service safety with real staging files and a fault-injected res
         expect(
             await service.list({ latest: 1, includePaths: true }),
         ).toMatchObject([records[8]]);
+        expect(batches.slice(-4).map((batch) => batch.length)).toEqual([
+            4, 4, 2, 1,
+        ]);
+    });
+
+    it("limits explicit path output without restricting the summary listing", async () => {
+        const settings = resolveRuntimeSettings(
+            {},
+            { "backup.maxCommandOutputBytes": 1024 },
+        );
+        await withRuntimeSettings(settings, async () => {
+            const { engine, service } = await fixture();
+            const { snapshotId } = await service.create({ generation: "g1" });
+            engine.nextResult = (request) =>
+                request.args[3] === "snapshots"
+                    ? {
+                          exitCode: 0,
+                          stdout: JSON.stringify([
+                              {
+                                  id: snapshotId,
+                                  time: "2026-08-29T00:00:00Z",
+                                  tags: ["crafleet-project:test-project"],
+                                  paths: [`/${"x".repeat(2048)}`],
+                              },
+                          ]),
+                          stderr: "",
+                      }
+                    : undefined;
+            expect(await service.list()).toHaveLength(1);
+            await expect(
+                service.list({ includePaths: true }),
+            ).rejects.toMatchObject({
+                code: "BACKUP_PROCESS_OUTPUT",
+            });
+        });
     });
 
     it("refuses an incomplete snapshot batch instead of returning a partial history", async () => {

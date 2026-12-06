@@ -28,7 +28,7 @@ describe("snapshot listing projection", () => {
             [id],
             projectTag,
             false,
-            history,
+            (snapshot) => history.push(snapshot),
         );
         expect(history).toEqual([{ id, shortId: id.slice(0, 8), time, tags }]);
     });
@@ -50,7 +50,7 @@ describe("snapshot listing projection", () => {
                 [id],
                 "scope",
                 false,
-                [],
+                () => undefined,
             ),
         ).rejects.toMatchObject({ code: "BACKUP_JSON" });
         await expect(
@@ -66,7 +66,7 @@ describe("snapshot listing projection", () => {
                 [id],
                 "scope",
                 false,
-                [],
+                () => undefined,
             ),
         ).rejects.toMatchObject({ code: "BACKUP_JSON" });
     });

@@ -576,40 +576,74 @@ export class NodeBackupService implements BackupService {
                 );
                 successful(listing, "snapshot ID listing");
 
+                const projectTag = this.projectTag();
+                const read = async (
+                    ids: string[],
+                    includePaths: boolean,
+                    onSnapshot: (snapshot: BackupSnapshot) => void,
+                ) => {
+                    for (
+                        let offset = 0;
+                        offset < ids.length;
+                        offset += snapshotReadBatchSize
+                    ) {
+                        const batch = ids.slice(
+                            offset,
+                            offset + snapshotReadBatchSize,
+                        );
+                        const result = await this.execute(
+                            context,
+                            ["snapshots", ...batch],
+                            options,
+                            {
+                                consumeStdout: (stream) =>
+                                    readSnapshotSummaries(
+                                        stream,
+                                        batch,
+                                        projectTag,
+                                        includePaths,
+                                        onSnapshot,
+                                    ),
+                            },
+                        );
+                        successful(result, "snapshot metadata listing");
+                    }
+                };
                 const snapshots: BackupSnapshot[] = [];
-                for (
-                    let offset = 0;
-                    offset < ids.length;
-                    offset += snapshotReadBatchSize
-                ) {
-                    const batch = ids.slice(
-                        offset,
-                        offset + snapshotReadBatchSize,
-                    );
-                    const result = await this.execute(
-                        context,
-                        ["snapshots", ...batch],
-                        options,
-                        {
-                            consumeStdout: (stream) =>
-                                readSnapshotSummaries(
-                                    stream,
-                                    batch,
-                                    this.projectTag(),
-                                    options.includePaths ?? false,
-                                    snapshots,
-                                ),
-                        },
-                    );
-                    successful(result, "snapshot metadata listing");
-                }
+                await read(ids, false, (snapshot) => snapshots.push(snapshot));
                 snapshots.sort((a, b) => {
                     const order = compareSnapshotTimes(a.time, b.time);
                     return latest === undefined ? order : -order;
                 });
-                return latest === undefined
-                    ? snapshots
-                    : snapshots.slice(0, latest);
+                const selected =
+                    latest === undefined
+                        ? snapshots
+                        : snapshots.slice(0, latest);
+                if (!options.includePaths) return selected;
+
+                const byId = new Map(
+                    selected.map((snapshot) => [snapshot.id, snapshot]),
+                );
+                const maximum = runtimeLimit("backup.maxCommandOutputBytes");
+                let pathBytes = 0;
+                await read([...byId.keys()], true, ({ id, paths }) => {
+                    const snapshot = byId.get(id);
+                    if (!snapshot || !paths)
+                        throw new CrafleetError(
+                            "BACKUP_JSON",
+                            "Restic omitted paths for a selected snapshot.",
+                            3,
+                        );
+                    pathBytes += Buffer.byteLength(JSON.stringify(paths));
+                    if (pathBytes > maximum)
+                        throw new CrafleetError(
+                            "BACKUP_PROCESS_OUTPUT",
+                            "Snapshot paths exceed the output limit. Select fewer snapshots with --latest or omit --include-paths.",
+                            3,
+                        );
+                    snapshot.paths = paths;
+                });
+                return selected;
             },
         );
     }
