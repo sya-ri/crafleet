@@ -2110,6 +2110,11 @@ describe("CLI routing to backup and lifecycle ports", () => {
             offline: true,
             signal: expect.any(AbortSignal),
         });
+        expect(await result(["backup", "list", "--latest", "10"])).toEqual([]);
+        expect(list).toHaveBeenLastCalledWith({
+            latest: 10,
+            signal: expect.any(AbortSignal),
+        });
         expect(await result(["backup", "show", "12345678"])).toEqual(metadata);
         expect(show).toHaveBeenCalledWith("12345678", {
             signal: expect.any(AbortSignal),
@@ -2123,6 +2128,12 @@ describe("CLI routing to backup and lifecycle ports", () => {
         await result(["backup", "check", "--read-data"]);
         expect(check).toHaveBeenCalledWith({
             readData: true,
+            signal: expect.any(AbortSignal),
+        });
+        await result(["backup", "check", "--repository-only"]);
+        expect(check).toHaveBeenLastCalledWith({
+            readData: false,
+            repositoryOnly: true,
             signal: expect.any(AbortSignal),
         });
         await result([
@@ -2144,6 +2155,22 @@ describe("CLI routing to backup and lifecycle ports", () => {
             signal: expect.any(AbortSignal),
         });
     });
+    it.each(["0", "1.5", "1e3", "9007199254740992"])(
+        "rejects invalid backup snapshot counts before preparing restic (%s)",
+        async (count) => {
+            const { prepare } = await configured();
+            const execution = await command([
+                "backup",
+                "list",
+                "--latest",
+                count,
+            ]);
+            expect(execution.code).toBe(2);
+            expect(execution.reply.error?.code).toBe("BACKUP_LIST_COUNT");
+            expect(prepare).not.toHaveBeenCalled();
+        },
+    );
+
     it("defaults retention to preview and cannot use --yes to override --dry-run", async () => {
         await configured();
         const prune = vi

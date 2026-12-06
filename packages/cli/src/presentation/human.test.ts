@@ -767,6 +767,9 @@ describe("human CLI result presentation", () => {
         ).toContain("1 backup difference");
         expect(render("backup check", { checked: true })).toContain("passed");
         expect(
+            render("backup check", { checked: true, repositoryOnly: true }),
+        ).toBe("Backup repository access and identity verified.");
+        expect(
             render("backup restore", {
                 snapshotId: "abcdef01",
                 target: "/restore",

@@ -13,8 +13,11 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
     assertCompleteBackup,
+    type BackupCheckOptions,
+    type BackupCheckResult,
     type BackupConfig,
     type BackupCreateResult,
+    type BackupListOptions,
     type BackupMetadata,
     type BackupOperationOptions,
     type BackupPlan,
@@ -541,19 +544,39 @@ export class NodeBackupService implements BackupService {
         );
     }
 
-    async list(
-        options: BackupOperationOptions = {},
-    ): Promise<BackupSnapshot[]> {
+    async list(options: BackupListOptions = {}): Promise<BackupSnapshot[]> {
         return progressStep(
             progressScope(options.onProgress, path.basename(this.projectDir)),
             "list",
             "Reading backup snapshots",
             async () => {
+                const { latest } = options;
+                if (
+                    latest !== undefined &&
+                    (!Number.isSafeInteger(latest) || latest < 1)
+                )
+                    throw new CrafleetError(
+                        "BACKUP_LIST_COUNT",
+                        "The snapshot count must be a positive integer.",
+                        2,
+                    );
                 const context = await this.context(options.repository);
                 await this.requireRepository(context, options);
                 const result = await this.execute(
                     context,
-                    ["snapshots", "--tag", this.projectTag()],
+                    [
+                        "snapshots",
+                        "--tag",
+                        this.projectTag(),
+                        ...(latest === undefined
+                            ? []
+                            : [
+                                  "--group-by",
+                                  "tags",
+                                  "--latest",
+                                  String(latest),
+                              ]),
+                    ],
                     options,
                 );
                 successful(result, "snapshot listing");
@@ -565,7 +588,24 @@ export class NodeBackupService implements BackupService {
                         "Restic returned an invalid snapshot list.",
                         3,
                     );
-                return parsed.map((snapshot) => {
+                // Restic records a different set of staging paths in every
+                // snapshot. Group by tag so it can limit each project's history.
+                const snapshots =
+                    latest === undefined
+                        ? parsed
+                        : parsed.flatMap((group) => {
+                              if (
+                                  !record(group) ||
+                                  !Array.isArray(group.snapshots)
+                              )
+                                  throw new CrafleetError(
+                                      "BACKUP_JSON",
+                                      "Restic returned invalid snapshot groups.",
+                                      3,
+                                  );
+                              return group.snapshots;
+                          });
+                const resultSnapshots = snapshots.map((snapshot) => {
                     if (
                         !record(snapshot) ||
                         typeof snapshot.id !== "string" ||
@@ -601,6 +641,10 @@ export class NodeBackupService implements BackupService {
                             : {}),
                     };
                 });
+                if (latest === undefined) return resultSnapshots;
+                return resultSnapshots
+                    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+                    .slice(0, latest);
             },
         );
     }
@@ -649,16 +693,24 @@ export class NodeBackupService implements BackupService {
         );
     }
 
-    async check(
-        options: BackupOperationOptions & { readData?: boolean } = {},
-    ): Promise<{ checked: true }> {
+    async check(options: BackupCheckOptions = {}): Promise<BackupCheckResult> {
         return progressStep(
             progressScope(options.onProgress, path.basename(this.projectDir)),
             "check",
-            "Checking backup integrity",
+            options.repositoryOnly
+                ? "Verifying backup repository access"
+                : "Checking backup integrity",
             async () => {
+                if (options.repositoryOnly && options.readData)
+                    throw new CrafleetError(
+                        "BACKUP_CHECK_OPTIONS",
+                        "Use either --repository-only or --read-data.",
+                        2,
+                    );
                 const context = await this.context(options.repository);
                 await this.requireRepository(context, options);
+                if (options.repositoryOnly)
+                    return { checked: true, repositoryOnly: true };
                 successful(
                     await this.execute(
                         context,

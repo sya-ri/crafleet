@@ -348,6 +348,62 @@ describe("backup service safety with real staging files and a fault-injected res
         ).rejects.toMatchObject({ code: "BACKUP_FAILED" });
     });
 
+    it("checks repository identity without listing snapshots or checking data packs", async () => {
+        const { engine, service } = await fixture();
+        expect(await service.check({ repositoryOnly: true })).toEqual({
+            checked: true,
+            repositoryOnly: true,
+        });
+        expect(engine.calls.map((call) => call.args.slice(3))).toEqual([
+            ["cat", "config"],
+        ]);
+        engine.repositoryId = "0".repeat(64);
+        await expect(
+            service.check({ repositoryOnly: true }),
+        ).rejects.toMatchObject({ code: "BACKUP_REPOSITORY_ID" });
+    });
+
+    it("limits restic by tags and returns the latest snapshots across tag groups", async () => {
+        const { engine, service } = await fixture();
+        await service.create({ generation: "g1" });
+        const tags = [...(engine.snapshots.values().next().value?.tags ?? [])];
+        expect(tags).toContain("crafleet");
+        const latest = {
+            id: "a".repeat(64),
+            time: "2026-08-30T00:00:00Z",
+            tags,
+        };
+        engine.nextResult = (request) => {
+            if (request.args[3] !== "snapshots") return undefined;
+            expect(request.args.slice(3)).toEqual([
+                "snapshots",
+                "--tag",
+                tags.find((tag) => tag !== "crafleet"),
+                "--group-by",
+                "tags",
+                "--latest",
+                "1",
+            ]);
+            return {
+                exitCode: 0,
+                stdout: JSON.stringify([
+                    {
+                        snapshots: [
+                            {
+                                id: "b".repeat(64),
+                                time: "2026-08-29T00:00:00Z",
+                                tags: [...tags, "older-migration"],
+                            },
+                        ],
+                    },
+                    { snapshots: [latest] },
+                ]),
+                stderr: "",
+            };
+        };
+        expect(await service.list({ latest: 1 })).toMatchObject([latest]);
+    });
+
     it("rejects implicit aliases, missing pinned IDs and self inclusion", async () => {
         const missing = await fixture();
         delete missing.config.repository;

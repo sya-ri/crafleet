@@ -895,7 +895,9 @@ function renderBackup(
             : "The selected snapshots have no reported differences.";
     }
     if (command === "backup check")
-        return "Backup repository integrity check passed.";
+        return item?.repositoryOnly === true
+            ? "Backup repository access and identity verified."
+            : "Backup repository integrity check passed.";
     if (command === "backup prune") {
         const groups = records(item?.plan);
         const structured = groups.every((group) =>

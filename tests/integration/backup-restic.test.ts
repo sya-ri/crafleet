@@ -106,6 +106,13 @@ describe.runIf(process.env.CRAFLEET_TEST_RESTIC === "1")(
                 (await service.list()).map((snapshot) => snapshot.id),
             ).toContain(first.snapshotId);
             expect(await service.list()).toHaveLength(2);
+            expect(await service.list({ latest: 1 })).toMatchObject([
+                { id: second.snapshotId },
+            ]);
+            expect(await service.check({ repositoryOnly: true })).toEqual({
+                checked: true,
+                repositoryOnly: true,
+            });
             expect(
                 (await service.show(first.snapshotId)).active.generation,
             ).toBe("g1");
