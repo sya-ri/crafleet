@@ -1,0 +1,2 @@
+[12:00:00 INFO]: Server ready.
+[12:00:01 INFO]: Player joined.

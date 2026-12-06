@@ -7,11 +7,13 @@ import {
     initWorkspace,
     loadProject,
     NodeArtifactStore,
+    NodeServerController,
     readRuntimeIntent,
     workspaceProjects,
+    writeRuntimeIntent,
     writeYaml,
 } from "@crafleet/adapters";
-import { CrafleetError, parseSource } from "@crafleet/core";
+import { CrafleetError, parseSource, type ServerStatus } from "@crafleet/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCli } from "../../packages/cli/src/application.js";
 
@@ -40,6 +42,7 @@ const parent = await fs.realpath(tmpdir());
 const originalExit = process.exitCode;
 const inputTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
 const errorTty = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+const outputTty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
 let root: string;
 let stdout: string;
 let stderr: string;
@@ -74,6 +77,7 @@ afterEach(async () => {
     for (const [stream, descriptor] of [
         [process.stdin, inputTty],
         [process.stderr, errorTty],
+        [process.stdout, outputTty],
     ] as const) {
         if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);
         else Reflect.deleteProperty(stream, "isTTY");
@@ -102,6 +106,14 @@ async function execute(args: string[], json = true, cwd = root) {
     };
 }
 
+function useRedirectedOutput(): void {
+    Object.defineProperty(process.stdout, "isTTY", {
+        configurable: true,
+        value: false,
+    });
+    vi.stubEnv("CI", "true");
+}
+
 async function declarePlugins(name: string) {
     const directory = path.join(root, "servers", name);
     const { manifest } = await loadProject(directory, path.join(root, ".home"));
@@ -128,21 +140,126 @@ describe("workspace command selection", () => {
         ["status", "Status for 2 servers."],
         ["server", "PROJECT"],
         ["deploy plan", "Deployment preview for 2 projects:"],
-    ])("groups human %s results", async (command, summary) => {
-        const result = await execute(command.split(" "), false);
-        expect(result.code).toBe(0);
-        expect(result.stdout.split(summary)).toHaveLength(2);
-        if (command !== "deploy plan")
-            expect(result.stdout.match(/^PROJECT\s+/gm)).toHaveLength(1);
-        expect(result.stdout.indexOf("alpha")).toBeLessThan(
-            result.stdout.indexOf("beta"),
+    ])(
+        "groups %s results and matches CLI output snapshots",
+        async (command, summary) => {
+            useRedirectedOutput();
+            const result = await execute(command.split(" "), false);
+            expect(result.code).toBe(0);
+            expect(result.stdout.split(summary)).toHaveLength(2);
+            if (command !== "deploy plan")
+                expect(result.stdout.match(/^PROJECT\s+/gm)).toHaveLength(1);
+            expect(result.stdout.indexOf("alpha")).toBeLessThan(
+                result.stdout.indexOf("beta"),
+            );
+            expect(result.stderr).toBe("");
+            if (command !== "workspace list") {
+                await expect(result.stdout).toMatchFileSnapshot(
+                    `./snapshots/cli/workspace-${command.replace(" ", "-")}.stdout.txt`,
+                );
+            } else {
+                const listing = await execute(["workspace", "list"]);
+                expect(listing.code).toBe(0);
+                expect(listing.stderr).toBe("");
+                const projects = listing.reply.result as {
+                    directory: string;
+                }[];
+                for (const project of projects)
+                    project.directory = path
+                        .relative(root, project.directory)
+                        .replaceAll(path.sep, "/");
+                await expect(
+                    `${JSON.stringify(listing.reply)}\n`,
+                ).toMatchFileSnapshot(
+                    "./snapshots/cli/workspace-list.stdout.jsonl",
+                );
+            }
+        },
+    );
+
+    it("matches status CLI output snapshots for two running workspaces", async () => {
+        useRedirectedOutput();
+        const second = path.join(root, "second-workspace");
+        await initWorkspace(second, ["servers/*"]);
+        for (const name of ["build", "proxy"])
+            await initProject(path.join(second, "servers", name), {
+                name,
+                kind: "velocity",
+                version: "4.1.1",
+            });
+
+        const statuses = new Map<string, ServerStatus>([
+            [
+                path.join(root, "servers", "alpha"),
+                {
+                    status: "running",
+                    pid: 2101,
+                    javaPid: 2201,
+                    activeId: "00000000-0000-4000-8000-000000000001",
+                },
+            ],
+            [
+                path.join(root, "servers", "beta"),
+                { status: "stopped", clean: true },
+            ],
+            [
+                path.join(second, "servers", "build"),
+                {
+                    status: "running",
+                    pid: 2103,
+                    javaPid: 2203,
+                    activeId: "00000000-0000-4000-8000-000000000003",
+                },
+            ],
+            [
+                path.join(second, "servers", "proxy"),
+                {
+                    status: "running",
+                    pid: 2104,
+                    javaPid: 2204,
+                    activeId: "00000000-0000-4000-8000-000000000004",
+                },
+            ],
+        ]);
+        for (const [directory, status] of statuses)
+            await writeRuntimeIntent(
+                directory,
+                status.status === "stopped" ? "stopped" : "running",
+            );
+        vi.spyOn(NodeServerController.prototype, "status").mockImplementation(
+            async function (this: NodeServerController) {
+                const status = statuses.get(this.projectDir);
+                if (!status)
+                    throw new Error(`Unexpected project: ${this.projectDir}`);
+                return status;
+            },
         );
-        expect(result.stderr).toBe("");
+
+        for (const [name, cwd] of [
+            ["first", root],
+            ["second", second],
+        ]) {
+            const human = await execute(["status"], false, cwd);
+            expect(human.code).toBe(0);
+            expect(human.stderr).toBe("");
+            await expect(human.stdout).toMatchFileSnapshot(
+                `./snapshots/cli/workspace-${name}-status.stdout.txt`,
+            );
+
+            const json = await execute(["status"], true, cwd);
+            expect(json.code).toBe(0);
+            expect(json.stderr).toBe("");
+            await expect(json.stdout).toMatchFileSnapshot(
+                `./snapshots/cli/workspace-${name}-status.stdout.jsonl`,
+            );
+        }
+        expect(prompts.choose).not.toHaveBeenCalled();
     });
 
     it.each([false, true])(
-        "groups all plugin rows per project (latest=%s)",
+        "groups plugin rows and matches CLI output snapshots (latest=%s)",
         async (latest) => {
+            useRedirectedOutput();
             await declarePlugins("alpha");
             await declarePlugins("beta");
             vi.spyOn(NodeArtifactStore.prototype, "latest").mockImplementation(
@@ -169,6 +286,10 @@ describe("workspace command selection", () => {
                 new Set(rows.map((row) => row.indexOf("modrinth"))).size,
             ).toBe(1);
             if (latest) expect(result.stdout.match(/LATEST/g)).toHaveLength(2);
+            expect(result.stderr).toBe("");
+            await expect(result.stdout).toMatchFileSnapshot(
+                `./snapshots/cli/workspace-plugins${latest ? "-latest" : ""}.stdout.txt`,
+            );
             const json = await execute(args);
             expect(
                 json.reply.result.map(
@@ -182,7 +303,8 @@ describe("workspace command selection", () => {
         },
     );
 
-    it("totals update checks across projects and keeps empty and filtered lists readable", async () => {
+    it("totals plugin checks, matches CLI output snapshots and shows filtered lists", async () => {
+        useRedirectedOutput();
         await declarePlugins("alpha");
         vi.spyOn(NodeArtifactStore.prototype, "latest").mockImplementation(
             async (input) => ({ source: parseSource(input), version: "2.0" }),
@@ -201,7 +323,11 @@ describe("workspace command selection", () => {
         expect(checked.stdout.match(/4 updates available\./g)).toHaveLength(1);
         expect(checked.stdout.match(/^Project: /gm)).toHaveLength(2);
         expect(checked.stdout.match(/^NAME\s+/gm)).toHaveLength(2);
+        expect(checked.stderr).toBe("");
         expect(checked.stdout).toContain("\n\nProject: beta\n");
+        await expect(checked.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-plugins-check.stdout.txt",
+        );
     });
 
     it.each(

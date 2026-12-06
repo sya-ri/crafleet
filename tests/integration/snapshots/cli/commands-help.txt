@@ -1,0 +1,2326 @@
+$ crafleet --help
+Manage reproducible Minecraft servers, safe updates and cold backups.
+
+USAGE
+  crafleet [options] [command]
+
+GETTING STARTED
+  init:     Create a server project.
+  import:   Import an existing stopped server.
+  install:  Download artifacts and prepare an installation.
+
+SERVER COMMANDS
+  start:      Start the server and apply prepared changes.
+  stop:       Stop the server gracefully.
+  restart:    Restart the server and apply prepared changes.
+  run:        Start the server and follow its logs.
+  status:     Show the managed server's status.
+  logs:       Read or follow server logs.
+  console:    Open an interactive server console.
+  command:    Send a server console command.
+  supervise:  Keep the intended server process running.
+
+PROJECT COMMANDS
+  addons:     Manage official server addons.
+  plugins:    List, add, and update plugins.
+  server:     Inspect and update the server artifact.
+  files:      Review and capture managed server files.
+  config:     Manage legacy configuration (deprecated).
+  deploy:     Inspect and apply prepared installations.
+  backup:     Set up backups and manage snapshots.
+  workspace:  Manage multiple server projects.
+
+MAINTENANCE COMMANDS
+  validate:    Validate project declarations and state.
+  settings:    Inspect runtime limits and their configuration sources.
+  doctor:      Check the host and server prerequisites.
+  recover:     Recover an interrupted operation.
+  cache:       Inspect and clean the artifact cache.
+  tools:       Prepare external tools.
+  completion:  Set up shell tab completion.
+  help:        Show help for a command.
+
+FLAGS
+  -V, --version  output the version number
+  -h, --help     display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Create a Paper project (prompts for version and EULA consent), then install
+  # and start it
+  $ crafleet init my-server
+  $ crafleet -C my-server install
+  $ crafleet -C my-server start
+
+LEARN MORE
+  Use 'crafleet <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet init --help
+Create a server project; inside Git, add local-data ignore rules. Paper requests
+EULA consent once per host user. Java is not started.
+
+USAGE
+  crafleet init [options] [directory]
+
+FLAGS
+  --name <name>        project name
+  --type <type>        server implementation (choices: "paper", "velocity",
+                       default: "paper")
+  --version <version>  Minecraft version (Paper) or proxy version (Velocity)
+  --build <build>      official build number (default: "latest")
+  --source <source>    explicit server JAR source, including file:
+  -h, --help           display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Create a Paper project with interactive setup
+  $ crafleet init my-server
+
+  # Choose the server version explicitly
+  $ crafleet init my-server --type paper --version 26.2
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet import --help
+Copy a stopped existing server into a new project; leave its original files
+unchanged.
+
+USAGE
+  crafleet import [options] <source> [directory]
+
+FLAGS
+  --name <name>        project name
+  --type <type>        server implementation (choices: "paper", "velocity")
+  --version <version>  known server version
+  --server-jar <file>  server JAR relative to the source directory (default:
+                       "server.jar")
+  --stopped            confirm the original server is stopped
+  -h, --help           display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Stop the original server first, then copy it into a new project
+  $ crafleet import ./old-server ./my-server --name survival --type paper --version 26.2 --stopped
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet workspace --help
+Manage server projects with one shared artifact lockfile.
+
+USAGE
+  crafleet workspace [options] [command]
+
+COMMANDS
+  init:  Create crafleet-workspace.yaml; existing projects are not modified.
+  list:  List workspace members in deterministic order.
+  help:  display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Create a workspace and list its projects
+  $ crafleet workspace init "servers/*"
+  $ crafleet workspace list
+
+  # Check every project in the workspace
+  $ crafleet --recursive status
+
+LEARN MORE
+  Use 'crafleet workspace <command> --help' for more information about a
+  command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet workspace init --help
+Create crafleet-workspace.yaml; existing projects are not modified.
+
+USAGE
+  crafleet workspace init [options] [patterns...]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet workspace list --help
+List workspace members in deterministic order.
+
+USAGE
+  crafleet workspace list [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet validate --help
+Validate declarations, source syntax, lock and managed state without changing
+files.
+
+USAGE
+  crafleet validate [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet doctor --help
+Diagnose server prerequisites and completion settings; interactive terminals
+offer confirmed completion setup.
+
+USAGE
+  crafleet doctor [options]
+
+FLAGS
+  --shell <shell>  shell whose persistent completion settings should be checked
+                   (choices: "bash", "zsh", "fish", "powershell")
+  -h, --help       display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet settings --help
+List runtime settings and inspect effective limits. -1 means unlimited where
+supported.
+
+USAGE
+  crafleet settings [options] [command]
+
+COMMANDS
+  list:  List keys, defaults, units, supported ranges and environment variables.
+  show:  Show effective settings and their sources for the selected projects.
+  help:  display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet settings <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet settings list --help
+List keys, defaults, units, supported ranges and environment variables.
+
+USAGE
+  crafleet settings list [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet settings show --help
+Show effective settings and their sources for the selected projects.
+
+USAGE
+  crafleet settings show [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet completion --help
+Print an offline completion script for your shell. Source it to enable tab
+completion.
+
+USAGE
+  crafleet completion [options] [command] <shell>
+
+COMMANDS
+  install:  Review and install persistent completion settings for your user.
+
+ARGUMENTS
+  shell  interactive shell (choices: "bash", "zsh", "fish", "powershell")
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Review and install completion for your shell
+  $ crafleet completion install
+
+  # Print a completion script for PowerShell
+  $ crafleet completion powershell
+
+LEARN MORE
+  Use 'crafleet completion <command> --help' for more information about a
+  command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet completion install --help
+Review and install persistent completion settings for your user.
+
+USAGE
+  crafleet completion install [options] [shell]
+
+ARGUMENTS
+  shell  interactive shell (choices: "bash", "zsh", "fish", "powershell")
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet __complete --help
+Return local completion candidates; arguments include the current partial word.
+
+USAGE
+  crafleet __complete [options] [words...]
+
+FLAGS
+  --shell <shell>  shell word splitting (choices: "bash", "zsh", "fish",
+                   "powershell")
+  -h, --help       display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet install --help
+Reproduce existing server and plugin lock entries and resolve only changed
+declarations.
+
+USAGE
+  crafleet install [options]
+
+FLAGS
+  --frozen-lockfile  refuse missing or out-of-date lock entries
+  -h, --help         display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet plugins --help
+List plugin source, active, pending and locked versions in a readable table;
+manage declarations.
+
+USAGE
+  crafleet plugins [options] [command]
+
+COMMANDS
+  check:    Check provider updates without editing declarations or runtime data.
+  inspect:  Read the Paper, Bukkit/Spigot or Velocity descriptor without
+            executing the JAR.
+  add:      Search Modrinth interactively or add explicit sources, then prepare
+            pending without replacing running JARs.
+  remove:   Remove plugin declarations and prepare pending; retain all plugin
+            data.
+  update:   Select new plugin versions, update YAML and lock data, and prepare
+            pending.
+
+FLAGS
+  --latest    include the latest provider version and update status
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # List plugins and check for updates
+  $ crafleet plugins
+  $ crafleet plugins check
+
+  # Add a plugin to the pending installation
+  $ crafleet plugins add modrinth:luckperms
+
+LEARN MORE
+  Use 'crafleet plugins <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet plugins check --help
+Check provider updates without editing declarations or runtime data.
+
+USAGE
+  crafleet plugins check [options] [plugins...]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet plugins inspect --help
+Read the Paper, Bukkit/Spigot or Velocity descriptor without executing the JAR.
+
+USAGE
+  crafleet plugins inspect [options] <jar>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet plugins add --help
+Search Modrinth interactively or add explicit sources, then prepare pending
+without replacing running JARs.
+
+USAGE
+  crafleet plugins add [options] [sources...]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Add a plugin from Modrinth
+  $ crafleet plugins add modrinth:luckperms
+
+  # Add a local JAR, relative to the project directory
+  $ crafleet plugins add "file:../build/MyPlugin.jar"
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet plugins remove --help
+Remove plugin declarations and prepare pending; retain all plugin data.
+
+USAGE
+  crafleet plugins remove [options] <plugins...>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet plugins update --help
+Select new plugin versions, update YAML and lock data, and prepare pending.
+
+USAGE
+  crafleet plugins update [options] [plugins...]
+
+FLAGS
+  --to <version>  use an explicit version for exactly one plugin
+  -h, --help      display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Prepare an update for one plugin, then review pending changes
+  $ crafleet plugins update LuckPerms
+  $ crafleet deploy plan
+
+  # Prepare updates for all declared plugins
+  $ crafleet plugins update
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet server --help
+List server source, active, pending and locked versions in a readable table;
+manage the server artifact.
+
+USAGE
+  crafleet server [options] [command]
+
+COMMANDS
+  check:   Check the provider for a server update without editing declarations
+           or runtime data.
+  update:  Select a new server version, update YAML and lock data, and prepare
+           pending.
+
+FLAGS
+  --latest    include the latest provider version and update status
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Inspect the server artifact and check for updates
+  $ crafleet server
+  $ crafleet server check
+
+  # Prepare a server update for the next start or restart
+  $ crafleet server update
+
+LEARN MORE
+  Use 'crafleet server <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet server check --help
+Check the provider for a server update without editing declarations or runtime
+data.
+
+USAGE
+  crafleet server check [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet server update --help
+Select a new server version, update YAML and lock data, and prepare pending.
+
+USAGE
+  crafleet server update [options]
+
+FLAGS
+  --to <version>  use an explicit server version
+  -h, --help      display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet addons --help
+List and manage official Crafleet addons.
+
+USAGE
+  crafleet addons [options] [command]
+
+COMMANDS
+  list:    List official addons and their local installation state.
+  info:    Show addon support, installation eligibility, and usage.
+  add:     Install official addons for the next start or restart.
+  update:  Update official addons for the next start or restart.
+  remove:  Remove official addons for the next start or restart.
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Prepare console tab completion for the next server restart
+  $ crafleet addons info console
+  $ crafleet addons add console
+
+LEARN MORE
+  Use 'crafleet addons <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet addons list --help
+List official addons and their local installation state.
+
+USAGE
+  crafleet addons list [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet addons info --help
+Show addon support, installation eligibility, and usage.
+
+USAGE
+  crafleet addons info [options] <name>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet addons add --help
+Install official addons for the next start or restart.
+
+USAGE
+  crafleet addons add [options] <names...>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet addons update --help
+Update official addons for the next start or restart.
+
+USAGE
+  crafleet addons update [options] [names...]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet addons remove --help
+Remove official addons for the next start or restart.
+
+USAGE
+  crafleet addons remove [options] <names...>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet start --help
+Start the server, applying verified pending with a cold backup when configured.
+
+USAGE
+  crafleet start [options]
+
+FLAGS
+  --active    start the current active installation; do not apply pending
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet restart --help
+Gracefully restart the server, applying verified pending with a cold backup when
+configured.
+
+USAGE
+  crafleet restart [options]
+
+FLAGS
+  --active    start the current active installation; do not apply pending
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet stop --help
+Gracefully stop and verify Java has exited; never apply pending.
+
+USAGE
+  crafleet stop [options]
+
+FLAGS
+  --force     explicitly kill only this runner's authenticated Java child
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet status --help
+Query the authenticated runner; ambiguous or unreachable processes are unknown.
+
+USAGE
+  crafleet status [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet command --help
+Send one console command to the authenticated runner.
+
+USAGE
+  crafleet command [options] <text>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet logs --help
+Read redacted runner logs; Ctrl-C detaches without stopping the server.
+
+USAGE
+  crafleet logs [options]
+
+FLAGS
+  -n, --lines <number>  number of tail lines (default: "100")
+  -f, --follow          continue following the log
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet run --help
+Start and follow the server in this terminal; Ctrl-C requests graceful stop.
+
+USAGE
+  crafleet run [options]
+
+FLAGS
+  --active    leave pending untouched
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet supervise --help
+Watch one project's durable runtime intent; restart only active, offline
+installations. Host shutdown preserves intent.
+
+USAGE
+  crafleet supervise [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet console --help
+Open a console; --json accepts id/command NDJSON without a TTY. Ctrl-C or EOF
+detaches.
+
+USAGE
+  crafleet console [options]
+
+FLAGS
+  --ask-addon  Ask about tab completion once, even when the question was
+               dismissed for this server
+  -h, --help   display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Reopen the addon installation question for this server
+  $ crafleet console --ask-addon
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet deploy --help
+Inspect and apply prepared installations.
+
+USAGE
+  crafleet deploy [options] [command]
+
+COMMANDS
+  plan:     Show pending application without modifying files.
+  apply:    Apply pending while stopped with a cold backup when configured;
+            --force permits running settings-only deployment. Do not start Java.
+  discard:  Remove pending only; leave YAML, lock and active untouched.
+  help:     display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Review the pending installation
+  $ crafleet deploy plan
+
+  # Apply pending changes to a stopped server; leave it stopped
+  $ crafleet deploy apply
+
+  # Discard the pending installation
+  $ crafleet deploy discard
+
+LEARN MORE
+  Use 'crafleet deploy <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet deploy plan --help
+Show pending application without modifying files.
+
+USAGE
+  crafleet deploy plan [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet deploy apply --help
+Apply pending while stopped with a cold backup when configured; --force permits
+running settings-only deployment. Do not start Java.
+
+USAGE
+  crafleet deploy apply [options]
+
+FLAGS
+  --force     allow running settings-only deployment without a cold backup; text
+              may contain save data; restart or supported reload is required,
+              and server writes may overwrite changes
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet deploy discard --help
+Remove pending only; leave YAML, lock and active untouched.
+
+USAGE
+  crafleet deploy discard [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet recover --help
+Recover an interrupted declaration or pre-start deployment; never revert a
+running new version.
+
+USAGE
+  crafleet recover [options]
+
+FLAGS
+  --unlock    remove only locks whose recorded owner has exited
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config --help
+Deprecated: manage legacy config/ until removal in 0.6.0. Migrate with files
+migrate --from config.
+
+USAGE
+  crafleet config [options] [command]
+
+COMMANDS
+  list:     Show managed files; --candidates shows unmanaged files selected by
+            config.files or the built-in defaults.
+  track:    Explicitly begin tracking runtime-relative configuration files.
+  untrack:  Remove saved files from config/ while keeping runtime files.
+  diff:     Show the three-way comparison with secret values removed.
+  capture:  Merge runtime changes into templates, refusing conflicts.
+  resolve:  Explicitly resolve a managed conflict using the base or runtime
+            version.
+  help:     display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # List configuration in an unmigrated legacy project
+  $ crafleet config list
+
+  # Preview migration to managed files
+  $ crafleet files migrate --from config --dry-run
+
+LEARN MORE
+  Use 'crafleet config <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config list --help
+Show managed files; --candidates shows unmanaged files selected by config.files
+or the built-in defaults.
+
+USAGE
+  crafleet config list [options]
+
+FLAGS
+  --candidates  list new configuration candidates, excluding managed files
+  -h, --help    display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config track --help
+Explicitly begin tracking runtime-relative configuration files.
+
+USAGE
+  crafleet config track [options] <paths...>
+
+FLAGS
+  --force     read running server files; unsaved data and cross-file consistency
+              are not guaranteed
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config untrack --help
+Remove saved files from config/ while keeping runtime files.
+
+USAGE
+  crafleet config untrack [options] <paths...>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config diff --help
+Show the three-way comparison with secret values removed.
+
+USAGE
+  crafleet config diff [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config capture --help
+Merge runtime changes into templates, refusing conflicts.
+
+USAGE
+  crafleet config capture [options] [paths...]
+
+FLAGS
+  --initial         include candidates from config.files or the built-in
+                    defaults
+  --include-bans    also select ban lists during initial capture
+  --include <glob>  limit managed and new files to these ordered patterns
+                    (repeatable) (default: [])
+  --keep-missing    retain saved files missing from runtime
+  --force           capture running server files; unsaved data and cross-file
+                    consistency are not guaranteed; detected changes still abort
+  -h, --help        display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Preview the initial capture with the server stopped and secrets registered
+  $ crafleet config capture --initial --dry-run
+
+  # Capture one tracked file
+  $ crafleet config capture server.properties
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet config resolve --help
+Explicitly resolve a managed conflict using the base or runtime version.
+
+USAGE
+  crafleet config resolve [options] <path>
+
+FLAGS
+  --use <side>  chosen version (choices: "base", "runtime")
+  --force       resolve using running server files; consistency and unsaved data
+                are not guaranteed; runtime is unchanged
+  -h, --help    display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Resolve a reviewed conflict using the runtime version
+  $ crafleet config resolve server.properties --use runtime
+
+  # Keep the base configuration instead
+  $ crafleet config resolve server.properties --use base
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files --help
+Manage text and binary files; running captures require --force.
+
+USAGE
+  crafleet files [options] [command]
+
+COMMANDS
+  list:     Show managed files; --candidates shows unmanaged files selected by
+            files.patterns or the built-in defaults.
+  track:    Explicitly begin tracking runtime-relative configuration files.
+  untrack:  Remove saved files from files/ while keeping runtime files.
+  diff:     Show the three-way comparison with secret values removed.
+  capture:  Merge runtime changes into templates, refusing conflicts.
+  resolve:  Explicitly resolve a managed conflict using the base or runtime
+            version.
+  migrate:  Migrate config/ and its observations without changing runtime.
+            Resume an interrupted migration by repeating this command.
+  help:     display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Find configuration files and review changes
+  $ crafleet files list --candidates
+  $ crafleet files diff
+
+  # Capture tracked files with the server stopped and secrets registered
+  $ crafleet files capture
+
+LEARN MORE
+  Use 'crafleet files <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files list --help
+Show managed files; --candidates shows unmanaged files selected by
+files.patterns or the built-in defaults.
+
+USAGE
+  crafleet files list [options]
+
+FLAGS
+  --candidates  list new configuration candidates, excluding managed files
+  -h, --help    display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files track --help
+Explicitly begin tracking runtime-relative configuration files.
+
+USAGE
+  crafleet files track [options] <paths...>
+
+FLAGS
+  --force     read running server files; unsaved data and cross-file consistency
+              are not guaranteed
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files untrack --help
+Remove saved files from files/ while keeping runtime files.
+
+USAGE
+  crafleet files untrack [options] <paths...>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files diff --help
+Show the three-way comparison with secret values removed.
+
+USAGE
+  crafleet files diff [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files capture --help
+Merge runtime changes into templates, refusing conflicts.
+
+USAGE
+  crafleet files capture [options] [paths...]
+
+FLAGS
+  --initial         include candidates from files.patterns or the built-in
+                    defaults
+  --include-bans    also select ban lists during initial capture
+  --include <glob>  limit managed and new files to these ordered patterns
+                    (repeatable) (default: [])
+  --keep-missing    retain saved files missing from runtime
+  --force           capture running server files; unsaved data and cross-file
+                    consistency are not guaranteed; detected changes still abort
+  -h, --help        display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Preview the initial capture with the server stopped and secrets registered
+  $ crafleet files capture --initial --dry-run
+
+  # Capture one tracked file
+  $ crafleet files capture server.properties
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files resolve --help
+Explicitly resolve a managed conflict using the base or runtime version.
+
+USAGE
+  crafleet files resolve [options] <path>
+
+FLAGS
+  --use <side>  chosen version (choices: "base", "runtime")
+  --force       resolve using running server files; consistency and unsaved data
+                are not guaranteed; runtime is unchanged
+  -h, --help    display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Resolve a reviewed conflict using the runtime version
+  $ crafleet files resolve server.properties --use runtime
+
+  # Keep the base configuration instead
+  $ crafleet files resolve server.properties --use base
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet files migrate --help
+Migrate config/ and its observations without changing runtime. Resume an
+interrupted migration by repeating this command.
+
+USAGE
+  crafleet files migrate [options]
+
+FLAGS
+  --from <feature>  legacy feature (choices: "config")
+  --rollback        roll back an interrupted migration
+  --force           migrate while running without changing runtime; upgrade and
+                    restart management tools as needed
+  -h, --help        display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup --help
+Create verified cold snapshots of selected operating data with restic.
+
+USAGE
+  crafleet backup [options] [command]
+
+COMMANDS
+  setup:    Register a local or mounted repository; --init explicitly creates a
+            new encrypted repository.
+  plan:     Preview exact selected paths, exclusions and staging capacity
+            without stopping servers.
+  create:   Prepare tools, stop, snapshot, then restart only previously running
+            servers with the same active.
+  list:     List snapshots belonging to this project or recovery group.
+  show:     Show verified snapshot metadata using an explicit ID.
+  diff:     Compare two explicit snapshot IDs.
+  check:    Check repository integrity; optionally read and verify all stored
+            data.
+  restore:  Restore and verify a snapshot only into an empty separate directory.
+  apply:    Verify an extracted backup, stop, take a pre-restore backup and
+            apply; never auto-start.
+  prune:    Preview retention by default; --apply explicitly removes eligible
+            snapshots and unused data.
+  help:     display help for command
+
+FLAGS
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Configure a backup repository interactively
+  $ crafleet backup setup local
+
+  # Create a snapshot (stops running servers), then list snapshots
+  $ crafleet backup create
+  $ crafleet backup list
+
+LEARN MORE
+  Use 'crafleet backup <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup setup --help
+Register a local or mounted repository; --init explicitly creates a new
+encrypted repository.
+
+USAGE
+  crafleet backup setup [options] [alias]
+
+FLAGS
+  --path <directory>      absolute local or mounted repository directory
+  --password-env <name>   environment variable containing the repository
+                          password
+  --password-file <file>  private password file; its contents are never stored
+                          in YAML
+  --init                  explicitly initialize a new repository at the chosen
+                          destination
+  -h, --help              display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Register an existing repository interactively
+  $ crafleet backup setup local
+
+  # Create a new encrypted repository at the path entered during setup
+  $ crafleet backup setup local --init
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup plan --help
+Preview exact selected paths, exclusions and staging capacity without stopping
+servers.
+
+USAGE
+  crafleet backup plan [options]
+
+FLAGS
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup create --help
+Prepare tools, stop, snapshot, then restart only previously running servers with
+the same active.
+
+USAGE
+  crafleet backup create [options]
+
+FLAGS
+  --leave-stopped       do not resume after a successful backup
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup list --help
+List snapshots belonging to this project or recovery group.
+
+USAGE
+  crafleet backup list [options]
+
+FLAGS
+  --latest <count>      return up to this many recent snapshots
+  --include-paths       include recorded source paths in JSON
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup show --help
+Show verified snapshot metadata using an explicit ID.
+
+USAGE
+  crafleet backup show [options] <snapshot>
+
+FLAGS
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup diff --help
+Compare two explicit snapshot IDs.
+
+USAGE
+  crafleet backup diff [options] <before> <after>
+
+FLAGS
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup check --help
+Check repository integrity; optionally read and verify all stored data.
+
+USAGE
+  crafleet backup check [options]
+
+FLAGS
+  --read-data           read every encrypted data pack
+  --repository-only     verify access and the registered repository ID
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup restore --help
+Restore and verify a snapshot only into an empty separate directory.
+
+USAGE
+  crafleet backup restore [options] <snapshot>
+
+FLAGS
+  --to <directory>      empty restore directory; embedded JARs are verified with
+                        snapshot data
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Use an ID from backup list and an empty destination directory
+  $ crafleet backup restore abc12345 --to ./restore-preview
+
+  # Preview the restore without extracting files
+  $ crafleet backup restore abc12345 --to ./restore-preview --dry-run
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup apply --help
+Verify an extracted backup, stop, take a pre-restore backup and apply; never
+auto-start.
+
+USAGE
+  crafleet backup apply [options] <directory>
+
+FLAGS
+  --map <root=path>     explicit mapping for an additional data root
+                        (repeatable) (default: [])
+  --database <id>       restore this database; PostgreSQL stages a replacement
+                        and retains the original (repeatable) (default: [])
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet backup prune --help
+Preview retention by default; --apply explicitly removes eligible snapshots and
+unused data.
+
+USAGE
+  crafleet backup prune [options]
+
+FLAGS
+  --apply               apply configured retention and prune
+  --repository <alias>  configured host repository alias
+  -h, --help            display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet cache --help
+Inspect the shared content-addressed JAR cache.
+
+USAGE
+  crafleet cache [options] [command]
+
+COMMANDS
+  info:    Show cache entries and storage usage without downloading.
+  verify:  Rehash every complete cached JAR; never repair or remove silently.
+  prune:   Preview unreferenced cache entries; --apply deletes only unreferenced
+           complete objects.
+  help:    display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Inspect cache usage and verify downloaded artifacts
+  $ crafleet cache info
+  $ crafleet cache verify
+
+  # Preview unused entries without deleting them
+  $ crafleet cache prune
+
+LEARN MORE
+  Use 'crafleet cache <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet cache info --help
+Show cache entries and storage usage without downloading.
+
+USAGE
+  crafleet cache info [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet cache verify --help
+Rehash every complete cached JAR; never repair or remove silently.
+
+USAGE
+  crafleet cache verify [options]
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet cache prune --help
+Preview unreferenced cache entries; --apply deletes only unreferenced complete
+objects.
+
+USAGE
+  crafleet cache prune [options]
+
+FLAGS
+  --apply     delete planned unused entries
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet tools --help
+Prepare verified external tools before stopping a server.
+
+USAGE
+  crafleet tools [options] [command]
+
+COMMANDS
+  prepare:  Install the pinned official restic executable into CRAFLEET_HOME.
+  help:     display help for command
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # Preview external tool setup
+  $ crafleet tools prepare restic --dry-run
+
+  # Download and verify restic before backup operations
+  $ crafleet tools prepare restic
+
+LEARN MORE
+  Use 'crafleet tools <command> --help' for more information about a command.
+  Read the guide at https://github.com/sya-ri/crafleet#readme
+
+$ crafleet tools prepare --help
+Install the pinned official restic executable into CRAFLEET_HOME.
+
+USAGE
+  crafleet tools prepare [options] <tool>
+
+FLAGS
+  -h, --help  display help for command
+
+GLOBAL FLAGS
+  -C, --cwd <directory>  Project or workspace directory
+  -r, --recursive        Select all workspace projects
+  --filter <pattern>     Select project names or relative paths (default: [])
+  --json                 Write machine-readable JSON to stdout
+  --yes                  Confirm the requested operation, including EULA consent
+                         during Paper init or launch
+  --offline              Do not contact artifact providers
+  --set <key=value>      Override a runtime setting (repeatable; -1 means
+                         unlimited where supported) (default: [])
+  --dry-run              Preview without changing declarations or runtime data
+
+LEARN MORE
+  Use 'crafleet --help' to see all commands.
+  Read the guide at https://github.com/sya-ri/crafleet#readme

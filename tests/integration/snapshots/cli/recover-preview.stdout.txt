@@ -1,0 +1,2 @@
+Recovery preview produced 1 project/group report; 0 would require work.
+example: no recovery needed.

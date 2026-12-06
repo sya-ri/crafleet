@@ -1,0 +1,11 @@
+Project: alpha
+NAME        SOURCE    ACTIVE    PENDING   LOCKED    LATEST
+----------  --------  --------  --------  --------  ----------------------
+One         modrinth  -         -         -         2.0 (update available)
+LongerName  modrinth  -         -         -         2.0 (update available)
+
+Project: beta
+NAME        SOURCE    ACTIVE    PENDING   LOCKED    LATEST
+----------  --------  --------  --------  --------  ----------------------
+One         modrinth  -         -         -         2.0 (update available)
+LongerName  modrinth  -         -         -         2.0 (update available)

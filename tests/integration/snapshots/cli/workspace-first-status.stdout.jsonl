@@ -1,0 +1,1 @@
+{"ok":true,"result":[{"project":"alpha","status":"running","pid":2101,"javaPid":2201,"activeId":"00000000-0000-4000-8000-000000000001","intent":"running"},{"project":"beta","status":"stopped","clean":true,"intent":"stopped"}]}

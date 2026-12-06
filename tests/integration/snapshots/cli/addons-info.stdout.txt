@@ -1,0 +1,20 @@
+console: Server command and argument tab completion.
+Available with this CLI: <version>
+Supports catalogued Paper versions from 1.8.8 and Velocity from 3.4.0-SNAPSHOT
+build 507.
+Paper: 1.8.8, 1.9.4, 1.10.2, 1.11.2, 1.12, 1.12.1, 1.12.2, 1.13, 1.13.1, 1.13.2,
+1.14, 1.14.1, 1.14.2, 1.14.3, 1.14.4, 1.15, 1.15.1, 1.15.2, 1.16.1, 1.16.2,
+1.16.3, 1.16.4, 1.16.5, 1.17, 1.17.1, 1.18, 1.18.1, 1.18.2, 1.19, 1.19.1,
+1.19.2, 1.19.3, 1.19.4, 1.20, 1.20.1, 1.20.2, 1.20.4, 1.20.5, 1.20.6, 1.21,
+1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10,
+1.21.11, 26.1.1, 26.1.2, 26.2, 26.3
+Velocity: 3.4.0-SNAPSHOT, 3.4.0, 3.5.0, 3.5.1, 4.0.0, 4.1.0, 4.1.1, 4.2.0
+(3.4.0-SNAPSHOT builds >= 507)
+Runtime verified: paper 1.8.8 build 443 (windows, Java 8); paper 1.8.8 build 444
+(windows, Java 8); paper 1.8.8 build 445 (windows, Java 8); paper 1.13.2 build
+657 (windows, Java 8); paper 1.20.6 build 151 (windows, Java 21); paper 26.2
+build 120 (windows, Java 25); velocity 3.4.0-SNAPSHOT build 507 (windows, Java
+17); velocity 4.1.1 build 24 (windows, Java 25)
+Install: crafleet addons add console
+Changes take effect on the next start or restart.
+Restore the installation question once: crafleet console --ask-addon

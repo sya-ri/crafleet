@@ -1,0 +1,6 @@
+1 of 1 selected project would receive a pending installation.
+example: changes planned; no declared plugins
+  Warning: Artifact resolution, version availability, checksums, and unresolved
+plugin identities are deferred until install; dry-run performs no download or
+cache write.
+  Unresolved during preview: server

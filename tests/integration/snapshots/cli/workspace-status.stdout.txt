@@ -1,0 +1,7 @@
+Status for 2 servers.
+PROJECT   STATUS    INTENT    JAVA PID  ACTIVE
+--------  --------  --------  --------  --------
+alpha     stopped   -         -         -
+beta      stopped   -         -         -
+alpha: runner unknown; last shutdown unknown.
+beta: runner unknown; last shutdown unknown.
