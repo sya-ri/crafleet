@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { crc32, deflateRawSync } from "node:zlib";
 import type {
@@ -261,13 +262,20 @@ export class FixtureRestic {
 
     runner: BackupProcessRunner = async (request) => {
         this.calls.push(request);
+        const reply = async (result: BackupProcessResult) => {
+            if (!request.consumeStdout) return result;
+            await request.consumeStdout(Readable.from([result.stdout]));
+            return { ...result, stdout: "" };
+        };
         const injected = await this.nextResult?.(request);
-        if (injected) return injected;
-        const ok = (value: unknown): BackupProcessResult => ({
-            exitCode: 0,
-            stdout: typeof value === "string" ? value : JSON.stringify(value),
-            stderr: "",
-        });
+        if (injected) return reply(injected);
+        const ok = (value: unknown): Promise<BackupProcessResult> =>
+            reply({
+                exitCode: 0,
+                stdout:
+                    typeof value === "string" ? value : JSON.stringify(value),
+                stderr: "",
+            });
         if (request.args[0] === "version") return ok({ version: "0.19.1" });
         const args = request.args.slice(3);
         const command = args[0];
@@ -323,11 +331,14 @@ export class FixtureRestic {
                 stderr: this.backupExit ? "credential-should-not-appear" : "",
             };
         }
+        if (command === "list" && args[1] === "snapshots")
+            return ok(
+                [...this.snapshots.keys()].map((id) => `${id}\n`).join(""),
+            );
         if (command === "snapshots") {
-            const tag = args[args.indexOf("--tag") + 1];
             return ok(
                 [...this.snapshots]
-                    .filter(([, snapshot]) => snapshot.tags.includes(tag ?? ""))
+                    .filter(([id]) => args.slice(1).includes(id))
                     .map(([id, snapshot]) => ({
                         id,
                         short_id: id.slice(0, 8),

@@ -81,6 +81,7 @@ import {
     validateBackupRelativePath,
 } from "./metadata.js";
 import {
+    type BackupProcessRequest,
     type BackupProcessResult,
     type BackupProcessRunner,
     backupJsonLines,
@@ -92,6 +93,12 @@ import {
     verifyBackupRestoreLayout,
 } from "./restore-archive.js";
 import { backupSecretResolver } from "./secrets.js";
+import {
+    compareSnapshotTimes,
+    readSnapshotIds,
+    readSnapshotSummaries,
+    snapshotReadBatchSize,
+} from "./snapshot-list.js";
 
 export {
     validateBackupMetadata,
@@ -560,89 +567,49 @@ export class NodeBackupService implements BackupService {
                     );
                 const context = await this.context(options.repository);
                 await this.requireRepository(context, options);
-                const result = await this.execute(
+                const ids: string[] = [];
+                const listing = await this.execute(
                     context,
-                    [
-                        "snapshots",
-                        "--tag",
-                        this.projectTag(),
-                        ...(latest === undefined
-                            ? []
-                            : [
-                                  "--group-by",
-                                  "tags",
-                                  "--latest",
-                                  String(latest),
-                              ]),
-                    ],
+                    ["list", "snapshots"],
                     options,
+                    { consumeStdout: (stream) => readSnapshotIds(stream, ids) },
                 );
-                successful(result, "snapshot listing");
-                const parsed = parseJson(result.stdout);
-                if (parsed === null) return [];
-                if (!Array.isArray(parsed))
-                    throw new CrafleetError(
-                        "BACKUP_JSON",
-                        "Restic returned an invalid snapshot list.",
-                        3,
+                successful(listing, "snapshot ID listing");
+
+                const snapshots: BackupSnapshot[] = [];
+                for (
+                    let offset = 0;
+                    offset < ids.length;
+                    offset += snapshotReadBatchSize
+                ) {
+                    const batch = ids.slice(
+                        offset,
+                        offset + snapshotReadBatchSize,
                     );
-                // Restic records a different set of staging paths in every
-                // snapshot. Group by tag so it can limit each project's history.
-                const snapshots =
-                    latest === undefined
-                        ? parsed
-                        : parsed.flatMap((group) => {
-                              if (
-                                  !record(group) ||
-                                  !Array.isArray(group.snapshots)
-                              )
-                                  throw new CrafleetError(
-                                      "BACKUP_JSON",
-                                      "Restic returned invalid snapshot groups.",
-                                      3,
-                                  );
-                              return group.snapshots;
-                          });
-                const resultSnapshots = snapshots.map((snapshot) => {
-                    if (
-                        !record(snapshot) ||
-                        typeof snapshot.id !== "string" ||
-                        typeof snapshot.time !== "string" ||
-                        !Array.isArray(snapshot.tags) ||
-                        !snapshot.tags.includes(this.projectTag())
-                    ) {
-                        throw new CrafleetError(
-                            "BACKUP_JSON",
-                            "Restic returned invalid or unrelated snapshot metadata.",
-                            3,
-                        );
-                    }
-                    validateSnapshotId(snapshot.id);
-                    return {
-                        id: snapshot.id,
-                        shortId:
-                            typeof snapshot.short_id === "string"
-                                ? snapshot.short_id
-                                : snapshot.id.slice(0, 8),
-                        time: snapshot.time,
-                        tags: snapshot.tags.filter(
-                            (tag): tag is string => typeof tag === "string",
-                        ),
-                        paths: Array.isArray(snapshot.paths)
-                            ? snapshot.paths.filter(
-                                  (item): item is string =>
-                                      typeof item === "string",
-                              )
-                            : [],
-                        ...(typeof snapshot.hostname === "string"
-                            ? { hostname: snapshot.hostname }
-                            : {}),
-                    };
+                    const result = await this.execute(
+                        context,
+                        ["snapshots", ...batch],
+                        options,
+                        {
+                            consumeStdout: (stream) =>
+                                readSnapshotSummaries(
+                                    stream,
+                                    batch,
+                                    this.projectTag(),
+                                    options.includePaths ?? false,
+                                    snapshots,
+                                ),
+                        },
+                    );
+                    successful(result, "snapshot metadata listing");
+                }
+                snapshots.sort((a, b) => {
+                    const order = compareSnapshotTimes(a.time, b.time);
+                    return latest === undefined ? order : -order;
                 });
-                if (latest === undefined) return resultSnapshots;
-                return resultSnapshots
-                    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
-                    .slice(0, latest);
+                return latest === undefined
+                    ? snapshots
+                    : snapshots.slice(0, latest);
             },
         );
     }
@@ -1101,13 +1068,15 @@ export class NodeBackupService implements BackupService {
         context: RepositoryContext,
         args: string[],
         options: BackupOperationOptions,
-        io: {
-            cwd?: string;
-            input?: Uint8Array;
-            outputFile?: string;
-            maxFileOutputBytes?: number;
-            maxOutputBytes?: number;
-        } = {},
+        io: Pick<
+            BackupProcessRequest,
+            | "cwd"
+            | "input"
+            | "outputFile"
+            | "maxFileOutputBytes"
+            | "maxOutputBytes"
+            | "consumeStdout"
+        > = {},
     ): Promise<BackupProcessResult> {
         return progressStep(
             progressScope(options.onProgress, path.basename(this.projectDir)),

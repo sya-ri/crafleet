@@ -126,13 +126,20 @@ describe.runIf(process.env.CRAFLEET_TEST_RESTIC === "1")(
             expect(
                 (await service.list()).map((snapshot) => snapshot.id),
             ).toContain(first.snapshotId);
-            const snapshots = await service.list();
+            const history = await service.list();
+            expect(history).toHaveLength(2);
+            expect(
+                history.every((snapshot) => snapshot.paths === undefined),
+            ).toBe(true);
+            const snapshots = await service.list({ includePaths: true });
             expect(snapshots).toHaveLength(2);
             expect(
                 snapshots.find((snapshot) => snapshot.id === first.snapshotId)
                     ?.paths,
             ).toHaveLength(4);
-            expect(await service.list({ latest: 1 })).toMatchObject([
+            expect(
+                await service.list({ latest: 1, includePaths: true }),
+            ).toMatchObject([
                 {
                     id: second.snapshotId,
                     paths: [

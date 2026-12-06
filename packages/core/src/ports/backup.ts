@@ -24,6 +24,7 @@ export interface BackupOperationOptions extends ProgressOptions {
 
 export interface BackupListOptions extends BackupOperationOptions {
     latest?: number;
+    includePaths?: boolean;
 }
 
 export interface BackupCheckOptions extends BackupOperationOptions {

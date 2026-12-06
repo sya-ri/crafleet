@@ -240,9 +240,13 @@ export function registerBackupCommands(
             .option(
                 "--latest <count>",
                 "return up to this many recent snapshots",
-            ),
+            )
+            .option("--include-paths", "include recorded source paths in JSON"),
         async (_, command) => {
-            const count = command.opts<{ latest?: string }>().latest;
+            const { latest: count, includePaths } = command.opts<{
+                latest?: string;
+                includePaths?: boolean;
+            }>();
             const latest = Number(count);
             if (
                 count !== undefined &&
@@ -255,6 +259,7 @@ export function registerBackupCommands(
                 );
             return (await prepare(command)).backup.list({
                 ...(count !== undefined ? { latest } : {}),
+                ...(includePaths ? { includePaths: true } : {}),
                 ...context.progressOptions,
                 signal: context.abort.signal,
             });

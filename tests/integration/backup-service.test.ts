@@ -365,45 +365,55 @@ describe("backup service safety with real staging files and a fault-injected res
         ).rejects.toMatchObject({ code: "BACKUP_REPOSITORY_ID" });
     });
 
-    it("limits restic by tags and returns the latest snapshots across tag groups", async () => {
+    it("lists every matching snapshot in bounded batches and sorts the latest globally", async () => {
         const { engine, service } = await fixture();
-        await service.create({ generation: "g1" });
-        const tags = [...(engine.snapshots.values().next().value?.tags ?? [])];
-        expect(tags).toContain("crafleet");
-        const latest = {
-            id: "a".repeat(64),
-            time: "2026-08-30T00:00:00Z",
-            tags,
-        };
+        const tags = ["crafleet", "crafleet-project:test-project"];
+        const records = Array.from({ length: 10 }, (_, number) => ({
+            id: String(number).repeat(64),
+            time: `2026-08-${20 + number}T00:00:00Z`,
+            tags: number % 2 === 0 ? tags : [],
+            paths: [`/payload/${number}`],
+        }));
+        const batches: string[][] = [];
         engine.nextResult = (request) => {
-            if (request.args[3] !== "snapshots") return undefined;
-            expect(request.args.slice(3)).toEqual([
-                "snapshots",
-                "--tag",
-                tags.find((tag) => tag !== "crafleet"),
-                "--group-by",
-                "tags",
-                "--latest",
-                "1",
-            ]);
+            const [, , , command, ...args] = request.args;
+            if (command !== "list" && command !== "snapshots") return undefined;
+            if (command === "snapshots") batches.push(args);
             return {
                 exitCode: 0,
-                stdout: JSON.stringify([
-                    {
-                        snapshots: [
-                            {
-                                id: "b".repeat(64),
-                                time: "2026-08-29T00:00:00Z",
-                                tags: [...tags, "older-migration"],
-                            },
-                        ],
-                    },
-                    { snapshots: [latest] },
-                ]),
+                stdout:
+                    command === "list"
+                        ? records
+                              .map(({ id }) => `${id}\n`)
+                              .reverse()
+                              .join("")
+                        : JSON.stringify(
+                              records.filter(({ id }) => args.includes(id)),
+                          ),
                 stderr: "",
             };
         };
-        expect(await service.list({ latest: 1 })).toMatchObject([latest]);
+        const history = await service.list();
+        expect(history.map(({ id }) => id)).toEqual(
+            records.filter(({ tags }) => tags.length > 0).map(({ id }) => id),
+        );
+        expect(history.every((entry) => entry.paths === undefined)).toBe(true);
+        expect(batches.map((batch) => batch.length)).toEqual([4, 4, 2]);
+        expect(
+            await service.list({ latest: 1, includePaths: true }),
+        ).toMatchObject([records[8]]);
+    });
+
+    it("refuses an incomplete snapshot batch instead of returning a partial history", async () => {
+        const { engine, service } = await fixture();
+        await service.create({ generation: "g1" });
+        engine.nextResult = (request) =>
+            request.args[3] === "snapshots"
+                ? { exitCode: 0, stdout: "[]", stderr: "" }
+                : undefined;
+        await expect(service.list()).rejects.toMatchObject({
+            code: "BACKUP_JSON",
+        });
     });
 
     it("rejects implicit aliases, missing pinned IDs and self inclusion", async () => {

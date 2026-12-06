@@ -2110,9 +2110,18 @@ describe("CLI routing to backup and lifecycle ports", () => {
             offline: true,
             signal: expect.any(AbortSignal),
         });
-        expect(await result(["backup", "list", "--latest", "10"])).toEqual([]);
+        expect(
+            await result([
+                "backup",
+                "list",
+                "--latest",
+                "10",
+                "--include-paths",
+            ]),
+        ).toEqual([]);
         expect(list).toHaveBeenLastCalledWith({
             latest: 10,
+            includePaths: true,
             signal: expect.any(AbortSignal),
         });
         expect(await result(["backup", "show", "12345678"])).toEqual(metadata);

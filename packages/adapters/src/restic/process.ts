@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
-import { Writable } from "node:stream";
+import { type Readable, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { CrafleetError } from "@crafleet/core";
 import { runtimeValue } from "../settings.js";
@@ -17,6 +17,7 @@ export interface BackupProcessRequest {
     input?: Uint8Array;
     inputFile?: string;
     outputFile?: string;
+    consumeStdout?: (stream: Readable) => Promise<void>;
     maxFileOutputBytes?: number;
 }
 
@@ -36,6 +37,12 @@ export const runBackupProcess: BackupProcessRunner = async (request) => {
         throw new CrafleetError(
             "BACKUP_PROCESS_INPUT",
             "Only one process input is supported.",
+            2,
+        );
+    if (request.outputFile && request.consumeStdout)
+        throw new CrafleetError(
+            "BACKUP_PROCESS_OUTPUT",
+            "Only one process output destination is supported.",
             2,
         );
     const output = request.outputFile
@@ -74,8 +81,10 @@ export const runBackupProcess: BackupProcessRunner = async (request) => {
             let killTimer: ReturnType<typeof setTimeout> | undefined;
             let inputTask: Promise<void> | undefined;
             let outputTask: Promise<void> | undefined;
+            let closed = false;
             const stop = (error: CrafleetError) => {
                 failure ??= error;
+                if (closed) return;
                 child.kill("SIGTERM");
                 killTimer ??= setTimeout(
                     () => child.kill("SIGKILL"),
@@ -123,7 +132,23 @@ export const runBackupProcess: BackupProcessRunner = async (request) => {
                 }
                 target.push(Buffer.from(chunk));
             };
-            if (output && child.stdout) {
+            const stdoutPipe = child.stdout;
+            const consume = request.consumeStdout;
+            if (consume && stdoutPipe) {
+                outputTask = Promise.resolve()
+                    .then(() => consume(stdoutPipe))
+                    .catch((error: unknown) => {
+                        stop(
+                            error instanceof CrafleetError
+                                ? error
+                                : new CrafleetError(
+                                      "BACKUP_PROCESS_OUTPUT",
+                                      "Could not read streamed backup command output.",
+                                      3,
+                                  ),
+                        );
+                    });
+            } else if (output && child.stdout) {
                 let fileBytes = 0;
                 const destination = new Writable({
                     write(chunk: Buffer, _encoding, callback) {
@@ -217,6 +242,7 @@ export const runBackupProcess: BackupProcessRunner = async (request) => {
                 }
             }
             child.on("close", (exitCode) => {
+                closed = true;
                 clearTimeout(timeout);
                 if (killTimer) clearTimeout(killTimer);
                 request.signal?.removeEventListener("abort", onAbort);
