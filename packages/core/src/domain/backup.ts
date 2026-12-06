@@ -113,7 +113,7 @@ export interface BackupSnapshot {
     time: string;
     hostname?: string;
     tags: string[];
-    paths: string[];
+    paths?: string[];
 }
 
 export interface DatabaseBackupArtifact {

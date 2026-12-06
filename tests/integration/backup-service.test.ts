@@ -6,6 +6,10 @@ import {
     validateBackupMetadata,
     validateBackupRelativePath,
 } from "../../packages/adapters/src/restic/backup-service.js";
+import {
+    resolveRuntimeSettings,
+    withRuntimeSettings,
+} from "../../packages/adapters/src/settings.js";
 import type { BackupConfig } from "../../packages/core/src/domain/backup.js";
 import {
     backupTestDirectory,
@@ -123,9 +127,11 @@ describe("backup service safety with real staging files and a fault-injected res
         expect(await readdir(target)).not.toContain(
             ".crafleet-restore-incomplete.json",
         );
-        expect(
-            engine.calls.find((call) => call.args.includes("backup"))?.args,
-        ).toContain("--files-from-raw");
+        const backupCall = engine.calls.find((call) =>
+            call.args.includes("backup"),
+        );
+        expect(backupCall?.args.slice(-3)).toEqual(["--", "data", "metadata"]);
+        expect(backupCall?.input).toBeUndefined();
         expect(
             engine.calls.some((call) =>
                 call.args.some((arg) => arg.includes("repository-secret")),
@@ -346,6 +352,107 @@ describe("backup service safety with real staging files and a fault-injected res
         await expect(
             service.create({ generation: "g1" }),
         ).rejects.toMatchObject({ code: "BACKUP_FAILED" });
+    });
+
+    it("checks repository identity without listing snapshots or checking data packs", async () => {
+        const { engine, service } = await fixture();
+        expect(await service.check({ repositoryOnly: true })).toEqual({
+            checked: true,
+            repositoryOnly: true,
+        });
+        expect(engine.calls.map((call) => call.args.slice(3))).toEqual([
+            ["cat", "config"],
+        ]);
+        engine.repositoryId = "0".repeat(64);
+        await expect(
+            service.check({ repositoryOnly: true }),
+        ).rejects.toMatchObject({ code: "BACKUP_REPOSITORY_ID" });
+    });
+
+    it("lists every matching snapshot in bounded batches and sorts the latest globally", async () => {
+        const { engine, service } = await fixture();
+        const tags = ["crafleet", "crafleet-project:test-project"];
+        const records = Array.from({ length: 10 }, (_, number) => ({
+            id: String(number).repeat(64),
+            time: `2026-08-${20 + number}T00:00:00Z`,
+            tags: number % 2 === 0 ? tags : [],
+            paths: [`/payload/${number}`],
+        }));
+        const batches: string[][] = [];
+        engine.nextResult = (request) => {
+            const [, , , command, ...args] = request.args;
+            if (command !== "list" && command !== "snapshots") return undefined;
+            if (command === "snapshots") batches.push(args);
+            return {
+                exitCode: 0,
+                stdout:
+                    command === "list"
+                        ? records
+                              .map(({ id }) => `${id}\n`)
+                              .reverse()
+                              .join("")
+                        : JSON.stringify(
+                              records.filter(({ id }) => args.includes(id)),
+                          ),
+                stderr: "",
+            };
+        };
+        const history = await service.list();
+        expect(history.map(({ id }) => id)).toEqual(
+            records.filter(({ tags }) => tags.length > 0).map(({ id }) => id),
+        );
+        expect(history.every((entry) => entry.paths === undefined)).toBe(true);
+        expect(batches.map((batch) => batch.length)).toEqual([4, 4, 2]);
+        expect(
+            await service.list({ latest: 1, includePaths: true }),
+        ).toMatchObject([records[8]]);
+        expect(batches.slice(-4).map((batch) => batch.length)).toEqual([
+            4, 4, 2, 1,
+        ]);
+    });
+
+    it("limits explicit path output without restricting the summary listing", async () => {
+        const settings = resolveRuntimeSettings(
+            {},
+            { "backup.maxCommandOutputBytes": 1024 },
+        );
+        await withRuntimeSettings(settings, async () => {
+            const { engine, service } = await fixture();
+            const { snapshotId } = await service.create({ generation: "g1" });
+            engine.nextResult = (request) =>
+                request.args[3] === "snapshots"
+                    ? {
+                          exitCode: 0,
+                          stdout: JSON.stringify([
+                              {
+                                  id: snapshotId,
+                                  time: "2026-08-29T00:00:00Z",
+                                  tags: ["crafleet-project:test-project"],
+                                  paths: [`/${"x".repeat(2048)}`],
+                              },
+                          ]),
+                          stderr: "",
+                      }
+                    : undefined;
+            expect(await service.list()).toHaveLength(1);
+            await expect(
+                service.list({ includePaths: true }),
+            ).rejects.toMatchObject({
+                code: "BACKUP_PROCESS_OUTPUT",
+            });
+        });
+    });
+
+    it("refuses an incomplete snapshot batch instead of returning a partial history", async () => {
+        const { engine, service } = await fixture();
+        await service.create({ generation: "g1" });
+        engine.nextResult = (request) =>
+            request.args[3] === "snapshots"
+                ? { exitCode: 0, stdout: "[]", stderr: "" }
+                : undefined;
+        await expect(service.list()).rejects.toMatchObject({
+            code: "BACKUP_JSON",
+        });
     });
 
     it("rejects implicit aliases, missing pinned IDs and self inclusion", async () => {

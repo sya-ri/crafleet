@@ -22,6 +22,21 @@ export interface BackupOperationOptions extends ProgressOptions {
     signal?: AbortSignal;
 }
 
+export interface BackupListOptions extends BackupOperationOptions {
+    latest?: number;
+    includePaths?: boolean;
+}
+
+export interface BackupCheckOptions extends BackupOperationOptions {
+    readData?: boolean;
+    repositoryOnly?: boolean;
+}
+
+export interface BackupCheckResult {
+    checked: true;
+    repositoryOnly?: true;
+}
+
 export interface BackupPrepareOptions extends ProgressOptions {
     offline?: boolean;
     signal?: AbortSignal;
@@ -66,7 +81,7 @@ export interface BackupService {
         active: Record<string, unknown>,
         options?: BackupOperationOptions,
     ): Promise<BackupCreateResult>;
-    list(options?: BackupOperationOptions): Promise<BackupSnapshot[]>;
+    list(options?: BackupListOptions): Promise<BackupSnapshot[]>;
     show(
         snapshotId: string,
         options?: BackupOperationOptions,
@@ -76,9 +91,7 @@ export interface BackupService {
         after: string,
         options?: BackupOperationOptions,
     ): Promise<unknown[]>;
-    check(
-        options?: BackupOperationOptions & { readData?: boolean },
-    ): Promise<{ checked: true }>;
+    check(options?: BackupCheckOptions): Promise<BackupCheckResult>;
     planRestore(
         snapshotId: string,
         options: BackupRestoreOptions,

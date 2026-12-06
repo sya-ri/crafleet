@@ -68,7 +68,7 @@ Backup setup is optional for `start`, `run`, `restart`, and `deploy apply`. With
 
 Register an absolute repository outside runtime/staging with an existing parent. `backup setup <id> --path <path> --password-env <name> --init` creates a new repository; omit `--init` for an existing one. `--password-file` is an alternative.
 
-Use `backup plan`, `create`, `list`, `show <id>`, and `check --read-data` as needed. Cold backup resumes only previously running servers with the same active installation; `--leave-stopped` prevents resume.
+Use `backup check --repository-only` for a lightweight access and repository ID check. Use `backup plan`, `create`, `list --latest <count>`, `show <id>`, and `check --read-data` as needed. Cold backup resumes only previously running servers with the same active installation; `--leave-stopped` prevents resume.
 
 Choose one exact 8–64-character lowercase hexadecimal snapshot ID from `backup list --json` and inspect it. Resolve ambiguous dates or rollback criteria with the user or an explicit policy before applying.
 

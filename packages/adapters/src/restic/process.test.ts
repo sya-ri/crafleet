@@ -65,6 +65,29 @@ describe("backup process adapter", () => {
         expect(memory.stdout).toBe("memory input");
     });
 
+    it("streams stdout without spending the captured-output budget", async () => {
+        let bytes = 0;
+        const consumeStdout = async (stream: AsyncIterable<Buffer>) => {
+            for await (const chunk of stream) bytes += chunk.length;
+        };
+        const result = await runBackupProcess({
+            executable: process.execPath,
+            args: ["-e", "process.stdout.write(Buffer.alloc(200));"],
+            consumeStdout,
+            maxOutputBytes: 10,
+        });
+        expect(bytes).toBe(200);
+        expect(result.stdout).toBe("");
+        await expect(
+            runBackupProcess({
+                executable: process.execPath,
+                args: ["-e", "process.stderr.write('x'.repeat(20));"],
+                consumeStdout,
+                maxOutputBytes: 10,
+            }),
+        ).rejects.toMatchObject({ code: "BACKUP_PROCESS_OUTPUT" });
+    });
+
     it("rejects spawn failures without exposing executable arguments", async () => {
         const directory = await backupTestDirectory();
         await expect(

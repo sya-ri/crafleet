@@ -48,6 +48,7 @@ describe.runIf(process.env.CRAFLEET_TEST_RESTIC === "1")(
                 files: ["runtime/**", "!**/*.jar"],
                 retention: { keepLast: 1 },
             };
+            let writeLegacySnapshot = true;
             const service = new NodeBackupService(
                 project,
                 home,
@@ -69,6 +70,26 @@ describe.runIf(process.env.CRAFLEET_TEST_RESTIC === "1")(
                                 (await readWindowsBackupTestAcl(file))
                                     .allowSids,
                             ).toContain(FOREIGN_BACKUP_TEST_SID);
+                        }
+                        if (
+                            writeLegacySnapshot &&
+                            request.args.includes("backup")
+                        ) {
+                            writeLegacySnapshot = false;
+                            return runBackupProcess({
+                                ...request,
+                                args: [
+                                    ...request.args.slice(
+                                        0,
+                                        request.args.indexOf("--"),
+                                    ),
+                                    "--files-from-raw",
+                                    "-",
+                                ],
+                                input: Buffer.from(
+                                    "data/runtime/.secret\0data/runtime/world/level.dat\0metadata/active.json\0metadata/backup.json\0",
+                                ),
+                            });
                         }
                         return runBackupProcess(request);
                     },
@@ -105,7 +126,32 @@ describe.runIf(process.env.CRAFLEET_TEST_RESTIC === "1")(
             expect(
                 (await service.list()).map((snapshot) => snapshot.id),
             ).toContain(first.snapshotId);
-            expect(await service.list()).toHaveLength(2);
+            const history = await service.list();
+            expect(history).toHaveLength(2);
+            expect(
+                history.every((snapshot) => snapshot.paths === undefined),
+            ).toBe(true);
+            const snapshots = await service.list({ includePaths: true });
+            expect(snapshots).toHaveLength(2);
+            expect(
+                snapshots.find((snapshot) => snapshot.id === first.snapshotId)
+                    ?.paths,
+            ).toHaveLength(4);
+            expect(
+                await service.list({ latest: 1, includePaths: true }),
+            ).toMatchObject([
+                {
+                    id: second.snapshotId,
+                    paths: [
+                        expect.stringMatching(/[\\/]data$/u),
+                        expect.stringMatching(/[\\/]metadata$/u),
+                    ],
+                },
+            ]);
+            expect(await service.check({ repositoryOnly: true })).toEqual({
+                checked: true,
+                repositoryOnly: true,
+            });
             expect(
                 (await service.show(first.snapshotId)).active.generation,
             ).toBe("g1");

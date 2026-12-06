@@ -13,8 +13,11 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
     assertCompleteBackup,
+    type BackupCheckOptions,
+    type BackupCheckResult,
     type BackupConfig,
     type BackupCreateResult,
+    type BackupListOptions,
     type BackupMetadata,
     type BackupOperationOptions,
     type BackupPlan,
@@ -78,6 +81,7 @@ import {
     validateBackupRelativePath,
 } from "./metadata.js";
 import {
+    type BackupProcessRequest,
     type BackupProcessResult,
     type BackupProcessRunner,
     backupJsonLines,
@@ -89,6 +93,12 @@ import {
     verifyBackupRestoreLayout,
 } from "./restore-archive.js";
 import { backupSecretResolver } from "./secrets.js";
+import {
+    compareSnapshotTimes,
+    readSnapshotIds,
+    readSnapshotSummaries,
+    snapshotReadBatchSize,
+} from "./snapshot-list.js";
 
 export {
     validateBackupMetadata,
@@ -467,19 +477,17 @@ export class NodeBackupService implements BackupService {
                         path.join(payload, "metadata", "active.json"),
                         activeJson,
                     );
+                    const archiveFiles = backupArchiveFiles(metadata);
+                    await verifyBackupRestoreLayout(payload, archiveFiles);
+                    // Restic records each source argument in the snapshot's
+                    // path list. Archive only the verified staging roots.
                     const sources = [
-                        ...files.map((file) => file.destination),
-                        ...databases.map((database) => database.file),
-                        ...(artifacts?.files.map((artifact) => artifact.file) ??
-                            []),
-                        ...(fileObjects?.map((object) => object.file) ?? []),
-                        "metadata/backup.json",
-                        "metadata/active.json",
+                        ...new Set(
+                            Array.from(archiveFiles.keys(), (file) =>
+                                file.slice(0, file.indexOf("/")),
+                            ),
+                        ),
                     ].sort();
-                    const input = Buffer.from(
-                        `${sources.join("\0")}\0`,
-                        "utf8",
-                    );
                     const result = await this.execute(
                         context,
                         [
@@ -490,11 +498,11 @@ export class NodeBackupService implements BackupService {
                             this.projectTag(),
                             "--group-by",
                             "tags",
-                            "--files-from-raw",
-                            "-",
+                            "--",
+                            ...sources,
                         ],
                         options,
-                        { cwd: payload, input },
+                        { cwd: payload },
                     );
                     assertCompleteBackup(result.exitCode);
                     const summary = backupJsonLines(result.stdout).find(
@@ -541,66 +549,101 @@ export class NodeBackupService implements BackupService {
         );
     }
 
-    async list(
-        options: BackupOperationOptions = {},
-    ): Promise<BackupSnapshot[]> {
+    async list(options: BackupListOptions = {}): Promise<BackupSnapshot[]> {
         return progressStep(
             progressScope(options.onProgress, path.basename(this.projectDir)),
             "list",
             "Reading backup snapshots",
             async () => {
+                const { latest } = options;
+                if (
+                    latest !== undefined &&
+                    (!Number.isSafeInteger(latest) || latest < 1)
+                )
+                    throw new CrafleetError(
+                        "BACKUP_LIST_COUNT",
+                        "The snapshot count must be a positive integer.",
+                        2,
+                    );
                 const context = await this.context(options.repository);
                 await this.requireRepository(context, options);
-                const result = await this.execute(
+                const ids: string[] = [];
+                const listing = await this.execute(
                     context,
-                    ["snapshots", "--tag", this.projectTag()],
+                    ["list", "snapshots"],
                     options,
+                    { consumeStdout: (stream) => readSnapshotIds(stream, ids) },
                 );
-                successful(result, "snapshot listing");
-                const parsed = parseJson(result.stdout);
-                if (parsed === null) return [];
-                if (!Array.isArray(parsed))
-                    throw new CrafleetError(
-                        "BACKUP_JSON",
-                        "Restic returned an invalid snapshot list.",
-                        3,
-                    );
-                return parsed.map((snapshot) => {
-                    if (
-                        !record(snapshot) ||
-                        typeof snapshot.id !== "string" ||
-                        typeof snapshot.time !== "string" ||
-                        !Array.isArray(snapshot.tags) ||
-                        !snapshot.tags.includes(this.projectTag())
+                successful(listing, "snapshot ID listing");
+
+                const projectTag = this.projectTag();
+                const read = async (
+                    ids: string[],
+                    includePaths: boolean,
+                    onSnapshot: (snapshot: BackupSnapshot) => void,
+                ) => {
+                    for (
+                        let offset = 0;
+                        offset < ids.length;
+                        offset += snapshotReadBatchSize
                     ) {
+                        const batch = ids.slice(
+                            offset,
+                            offset + snapshotReadBatchSize,
+                        );
+                        const result = await this.execute(
+                            context,
+                            ["snapshots", ...batch],
+                            options,
+                            {
+                                consumeStdout: (stream) =>
+                                    readSnapshotSummaries(
+                                        stream,
+                                        batch,
+                                        projectTag,
+                                        includePaths,
+                                        onSnapshot,
+                                    ),
+                            },
+                        );
+                        successful(result, "snapshot metadata listing");
+                    }
+                };
+                const snapshots: BackupSnapshot[] = [];
+                await read(ids, false, (snapshot) => snapshots.push(snapshot));
+                snapshots.sort((a, b) => {
+                    const order = compareSnapshotTimes(a.time, b.time);
+                    return latest === undefined ? order : -order;
+                });
+                const selected =
+                    latest === undefined
+                        ? snapshots
+                        : snapshots.slice(0, latest);
+                if (!options.includePaths) return selected;
+
+                const byId = new Map(
+                    selected.map((snapshot) => [snapshot.id, snapshot]),
+                );
+                const maximum = runtimeLimit("backup.maxCommandOutputBytes");
+                let pathBytes = 0;
+                await read([...byId.keys()], true, ({ id, paths }) => {
+                    const snapshot = byId.get(id);
+                    if (!snapshot || !paths)
                         throw new CrafleetError(
                             "BACKUP_JSON",
-                            "Restic returned invalid or unrelated snapshot metadata.",
+                            "Restic omitted paths for a selected snapshot.",
                             3,
                         );
-                    }
-                    validateSnapshotId(snapshot.id);
-                    return {
-                        id: snapshot.id,
-                        shortId:
-                            typeof snapshot.short_id === "string"
-                                ? snapshot.short_id
-                                : snapshot.id.slice(0, 8),
-                        time: snapshot.time,
-                        tags: snapshot.tags.filter(
-                            (tag): tag is string => typeof tag === "string",
-                        ),
-                        paths: Array.isArray(snapshot.paths)
-                            ? snapshot.paths.filter(
-                                  (item): item is string =>
-                                      typeof item === "string",
-                              )
-                            : [],
-                        ...(typeof snapshot.hostname === "string"
-                            ? { hostname: snapshot.hostname }
-                            : {}),
-                    };
+                    pathBytes += Buffer.byteLength(JSON.stringify(paths));
+                    if (pathBytes > maximum)
+                        throw new CrafleetError(
+                            "BACKUP_PROCESS_OUTPUT",
+                            "Snapshot paths exceed the output limit. Select fewer snapshots with --latest or omit --include-paths.",
+                            3,
+                        );
+                    snapshot.paths = paths;
                 });
+                return selected;
             },
         );
     }
@@ -649,16 +692,24 @@ export class NodeBackupService implements BackupService {
         );
     }
 
-    async check(
-        options: BackupOperationOptions & { readData?: boolean } = {},
-    ): Promise<{ checked: true }> {
+    async check(options: BackupCheckOptions = {}): Promise<BackupCheckResult> {
         return progressStep(
             progressScope(options.onProgress, path.basename(this.projectDir)),
             "check",
-            "Checking backup integrity",
+            options.repositoryOnly
+                ? "Verifying backup repository access"
+                : "Checking backup integrity",
             async () => {
+                if (options.repositoryOnly && options.readData)
+                    throw new CrafleetError(
+                        "BACKUP_CHECK_OPTIONS",
+                        "Use either --repository-only or --read-data.",
+                        2,
+                    );
                 const context = await this.context(options.repository);
                 await this.requireRepository(context, options);
+                if (options.repositoryOnly)
+                    return { checked: true, repositoryOnly: true };
                 successful(
                     await this.execute(
                         context,
@@ -1051,13 +1102,15 @@ export class NodeBackupService implements BackupService {
         context: RepositoryContext,
         args: string[],
         options: BackupOperationOptions,
-        io: {
-            cwd?: string;
-            input?: Uint8Array;
-            outputFile?: string;
-            maxFileOutputBytes?: number;
-            maxOutputBytes?: number;
-        } = {},
+        io: Pick<
+            BackupProcessRequest,
+            | "cwd"
+            | "input"
+            | "outputFile"
+            | "maxFileOutputBytes"
+            | "maxOutputBytes"
+            | "consumeStdout"
+        > = {},
     ): Promise<BackupProcessResult> {
         return progressStep(
             progressScope(options.onProgress, path.basename(this.projectDir)),

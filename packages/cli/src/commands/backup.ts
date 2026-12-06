@@ -11,7 +11,7 @@ import {
     DEFAULT_BACKUP_FILES,
     validateBackupIdentifier,
 } from "@crafleet/core";
-import type { Command } from "commander";
+import { type Command, Option } from "commander";
 import type { CommandContext } from "./context.js";
 import { batchFailureUnit } from "./failures.js";
 
@@ -236,12 +236,34 @@ export function registerBackupCommands(
             .command("list")
             .description(
                 "List snapshots belonging to this project or recovery group.",
-            ),
-        async (_, command) =>
-            (await prepare(command)).backup.list({
+            )
+            .option(
+                "--latest <count>",
+                "return up to this many recent snapshots",
+            )
+            .option("--include-paths", "include recorded source paths in JSON"),
+        async (_, command) => {
+            const { latest: count, includePaths } = command.opts<{
+                latest?: string;
+                includePaths?: boolean;
+            }>();
+            const latest = Number(count);
+            if (
+                count !== undefined &&
+                (!/^[1-9][0-9]*$/u.test(count) || !Number.isSafeInteger(latest))
+            )
+                throw new CrafleetError(
+                    "BACKUP_LIST_COUNT",
+                    "--latest requires a positive integer.",
+                    2,
+                );
+            return (await prepare(command)).backup.list({
+                ...(count !== undefined ? { latest } : {}),
+                ...(includePaths ? { includePaths: true } : {}),
                 ...context.progressOptions,
                 signal: context.abort.signal,
-            }),
+            });
+        },
     );
     context.action(
         group
@@ -275,13 +297,25 @@ export function registerBackupCommands(
             .description(
                 "Check repository integrity; optionally read and verify all stored data.",
             )
-            .option("--read-data", "read every encrypted data pack"),
-        async (_, command) =>
-            (await prepare(command)).backup.check({
-                readData: Boolean(command.opts().readData),
+            .option("--read-data", "read every encrypted data pack")
+            .addOption(
+                new Option(
+                    "--repository-only",
+                    "verify access and the registered repository ID",
+                ).conflicts("readData"),
+            ),
+        async (_, command) => {
+            const options = command.opts<{
+                readData?: boolean;
+                repositoryOnly?: boolean;
+            }>();
+            return (await prepare(command)).backup.check({
+                readData: Boolean(options.readData),
+                ...(options.repositoryOnly ? { repositoryOnly: true } : {}),
                 ...context.progressOptions,
                 signal: context.abort.signal,
-            }),
+            });
+        },
     );
     context.action(
         group

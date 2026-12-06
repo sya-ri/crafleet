@@ -575,10 +575,20 @@ export class NodeDatabaseBackupAdapter implements DatabaseBackupPort {
         signal?.throwIfAborted();
         await chmod(destination, 0o600);
         const verification = new DatabaseSync(destination, {
-            readOnly: true,
             allowExtension: false,
         });
         try {
+            // A copy of a WAL database must be safe to archive as one file.
+            const journal = verification
+                .prepare("PRAGMA journal_mode = DELETE")
+                .get();
+            if (journal?.journal_mode !== "delete") {
+                throw new CrafleetError(
+                    "DATABASE_SQLITE_CHECK",
+                    "The SQLite backup could not be made standalone.",
+                    3,
+                );
+            }
             const result = verification.prepare("PRAGMA quick_check").all();
             if (
                 result.length !== 1 ||

@@ -194,7 +194,7 @@ export async function verifyBackupRestoreLayout(
             else
                 throw new CrafleetError(
                     "BACKUP_RESTORE_VERIFY",
-                    "The restore destination contains an undeclared directory, link, special file or payload.",
+                    "The backup layout contains an undeclared directory, link, special file or payload.",
                     3,
                 );
         }
@@ -203,7 +203,7 @@ export async function verifyBackupRestoreLayout(
     if (seen.size !== allowedFiles.size)
         throw new CrafleetError(
             "BACKUP_RESTORE_VERIFY",
-            "The restored layout is missing declared files.",
+            "The backup layout is missing declared files.",
             3,
         );
 }
