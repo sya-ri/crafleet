@@ -123,9 +123,11 @@ describe("backup service safety with real staging files and a fault-injected res
         expect(await readdir(target)).not.toContain(
             ".crafleet-restore-incomplete.json",
         );
-        expect(
-            engine.calls.find((call) => call.args.includes("backup"))?.args,
-        ).toContain("--files-from-raw");
+        const backupCall = engine.calls.find((call) =>
+            call.args.includes("backup"),
+        );
+        expect(backupCall?.args.slice(-3)).toEqual(["--", "data", "metadata"]);
+        expect(backupCall?.input).toBeUndefined();
         expect(
             engine.calls.some((call) =>
                 call.args.some((arg) => arg.includes("repository-secret")),

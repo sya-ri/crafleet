@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
     mkdir,
     mkdtemp,
+    readdir,
     readFile,
     realpath,
     rm,
@@ -287,14 +288,22 @@ export class FixtureRestic {
         }
         if (command === "backup") {
             const files = new Map<string, Buffer>();
-            for (const relative of Buffer.from(request.input ?? [])
-                .toString("utf8")
-                .split("\0")
-                .filter(Boolean))
-                files.set(
-                    relative,
-                    await readFile(path.join(request.cwd ?? "", relative)),
-                );
+            for (const root of args.slice(args.indexOf("--") + 1)) {
+                const directory = path.join(request.cwd ?? "", root);
+                const entries = await readdir(directory, {
+                    recursive: true,
+                    withFileTypes: true,
+                });
+                for (const entry of entries) {
+                    if (!entry.isFile()) continue;
+                    const full = path.join(entry.parentPath, entry.name);
+                    const relative = path
+                        .relative(request.cwd ?? "", full)
+                        .split(path.sep)
+                        .join("/");
+                    files.set(relative, await readFile(full));
+                }
+            }
             const id = createHash("sha256")
                 .update(String(this.snapshots.size))
                 .digest("hex");

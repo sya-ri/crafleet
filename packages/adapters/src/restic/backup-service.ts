@@ -470,19 +470,17 @@ export class NodeBackupService implements BackupService {
                         path.join(payload, "metadata", "active.json"),
                         activeJson,
                     );
+                    const archiveFiles = backupArchiveFiles(metadata);
+                    await verifyBackupRestoreLayout(payload, archiveFiles);
+                    // Restic records each source argument in the snapshot's
+                    // path list. Archive only the verified staging roots.
                     const sources = [
-                        ...files.map((file) => file.destination),
-                        ...databases.map((database) => database.file),
-                        ...(artifacts?.files.map((artifact) => artifact.file) ??
-                            []),
-                        ...(fileObjects?.map((object) => object.file) ?? []),
-                        "metadata/backup.json",
-                        "metadata/active.json",
+                        ...new Set(
+                            Array.from(archiveFiles.keys(), (file) =>
+                                file.slice(0, file.indexOf("/")),
+                            ),
+                        ),
                     ].sort();
-                    const input = Buffer.from(
-                        `${sources.join("\0")}\0`,
-                        "utf8",
-                    );
                     const result = await this.execute(
                         context,
                         [
@@ -493,11 +491,11 @@ export class NodeBackupService implements BackupService {
                             this.projectTag(),
                             "--group-by",
                             "tags",
-                            "--files-from-raw",
-                            "-",
+                            "--",
+                            ...sources,
                         ],
                         options,
-                        { cwd: payload, input },
+                        { cwd: payload },
                     );
                     assertCompleteBackup(result.exitCode);
                     const summary = backupJsonLines(result.stdout).find(
