@@ -4,6 +4,22 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## Unreleased
 
+## 0.5.8 - 2026-12-07
+
+### Added
+
+- Add `backup check --repository-only` to verify repository access and identity without loading snapshot metadata.
+
+### Changed
+
+- List existing backup histories in small batches. JSON listings omit recorded source paths by default and accept `--include-paths` to show them for selected snapshots.
+- Stream restic setup downloads and executable extraction to reduce peak memory.
+- Omit routine CLI progress lines for short commands and keep progress for longer operations.
+
+### Fixed
+
+- Keep new snapshots' source lists compact and store each SQLite backup as a standalone database file.
+
 ## 0.5.7 - 2026-12-04
 
 ### Added
