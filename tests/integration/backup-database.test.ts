@@ -45,6 +45,9 @@ describe("SQLite backup using the actual Node SQLite engine", () => {
         }
         expect(artifact.kind).toBe("sqlite");
         expect(artifact.bytes).toBeGreaterThan(0);
+        expect(await readdir(path.join(root, "dumps"))).toEqual([
+            "players.sqlite3",
+        ]);
         const dump = path.join(root, "dumps", "players.sqlite3");
         const verify = new DatabaseSync(dump, { readOnly: true });
         try {
