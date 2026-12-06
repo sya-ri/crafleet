@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { chmod, lstat, readFile } from "node:fs/promises";
+import { writeSync } from "node:fs";
+import { chmod, type FileHandle, lstat } from "node:fs/promises";
 import path from "node:path";
 import {
     type BackupPrepareOptions,
@@ -14,6 +15,7 @@ import {
     assertNoSymlinks,
     atomicWrite,
     exists,
+    readBoundedRegularFile,
     readJson,
     withMutex,
     writeJson,
@@ -48,10 +50,20 @@ export function verifyResticArchive(
     bytes: Uint8Array,
     asset: ResticAsset,
 ): void {
-    if (
-        bytes.length !== asset.size ||
-        createHash("sha256").update(bytes).digest("hex") !== asset.sha256
-    ) {
+    verifyResticDigest(
+        {
+            bytes: bytes.length,
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+        },
+        asset,
+    );
+}
+
+function verifyResticDigest(
+    actual: { bytes: number; sha256: string },
+    asset: ResticAsset,
+): void {
+    if (actual.bytes !== asset.size || actual.sha256 !== asset.sha256) {
         throw new CrafleetError(
             "RESTIC_CHECKSUM",
             "The restic archive does not match its pinned official size and SHA256.",
@@ -63,8 +75,9 @@ export function verifyResticArchive(
 export function decodeVerifiedResticBzip(
     bytes: Uint8Array,
     asset: ResticAsset,
+    writeChunk: (chunk: Buffer) => void,
     maximum = runtimeLimit("backup.maxResticBinaryBytes"),
-): Buffer {
+): void {
     verifyResticArchive(bytes, asset);
     if (asset.compression !== "bz2")
         throw new CrafleetError(
@@ -73,34 +86,30 @@ export function decodeVerifiedResticBzip(
             3,
         );
     const limit = maximum === -1 ? Infinity : maximum;
-    const chunks: Buffer[] = [];
-    let output = Buffer.allocUnsafe(
+    const output = Buffer.allocUnsafe(
         Math.min(runtimeValue("files.readChunkBytes"), limit),
     );
     let used = 0;
     let offset = 0;
     const deadline = Date.now() + runtimeLimit("backup.resticExtractTimeoutMs");
     try {
-        bunzip.decode(Buffer.from(bytes), {
-            writeByte(value: number) {
-                if (offset >= limit)
-                    throw new Error("Restic binary size limit");
-                if ((offset & 0xffff) === 0 && Date.now() > deadline)
-                    throw new Error("Restic decode time limit");
-                if (used === output.length) {
-                    chunks.push(output);
-                    output = Buffer.allocUnsafe(
-                        Math.min(
-                            runtimeValue("files.readChunkBytes"),
-                            limit - offset,
-                        ),
-                    );
-                    used = 0;
-                }
-                output[used++] = value;
-                offset++;
+        bunzip.decode(
+            Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+            {
+                writeByte(value: number) {
+                    if (offset >= limit)
+                        throw new Error("Restic binary size limit");
+                    if ((offset & 0xffff) === 0 && Date.now() > deadline)
+                        throw new Error("Restic decode time limit");
+                    if (used === output.length) {
+                        writeChunk(output);
+                        used = 0;
+                    }
+                    output[used++] = value;
+                    offset++;
+                },
             },
-        });
+        );
     } catch {
         throw new CrafleetError(
             "RESTIC_ARCHIVE",
@@ -114,23 +123,22 @@ export function decodeVerifiedResticBzip(
             "The restic archive contained an empty executable.",
             3,
         );
-    chunks.push(output.subarray(0, used));
-    return Buffer.concat(chunks, offset);
+    writeChunk(output.subarray(0, used));
 }
 
 export async function extractVerifiedResticZip(
     archive: string,
     asset: ResticAsset,
-): Promise<Buffer> {
-    const archiveBytes = await readFile(archive);
-    verifyResticArchive(archiveBytes, asset);
+    writeChunk: (chunk: Uint8Array) => Promise<void>,
+): Promise<void> {
+    verifyResticDigest(await hashBackupFile(archive), asset);
     const zip = await openPromise(archive, {
         lazyEntries: true,
         strictFileNames: true,
         validateEntrySizes: true,
     });
     try {
-        let executable: Buffer | undefined;
+        let hasExecutable = false;
         let entries = 0;
         const configuredMaxResticArchiveEntries = runtimeLimit(
             "backup.maxResticArchiveEntries",
@@ -149,7 +157,7 @@ export async function extractVerifiedResticZip(
             const expected = asset.name.replace(/\.zip$/u, ".exe");
             if (
                 entry.fileName !== expected ||
-                executable ||
+                hasExecutable ||
                 entry.uncompressedSize > configuredMaxResticBinaryBytes ||
                 entry.uncompressedSize === 0 ||
                 (entry.generalPurposeBitFlag & 1) !== 0
@@ -161,7 +169,6 @@ export async function extractVerifiedResticZip(
                 );
             }
             const stream = await zip.openReadStreamPromise(entry);
-            const chunks: Buffer[] = [];
             let size = 0;
             try {
                 for await (const chunk of stream) {
@@ -172,23 +179,79 @@ export async function extractVerifiedResticZip(
                             "Restic executable exceeds its size limit.",
                             3,
                         );
-                    chunks.push(Buffer.from(chunk));
+                    await writeChunk(chunk);
                 }
             } finally {
                 stream.destroy();
             }
-            executable = Buffer.concat(chunks);
+            hasExecutable = true;
         }
-        if (!executable)
+        if (!hasExecutable)
             throw new CrafleetError(
                 "RESTIC_ARCHIVE",
                 "The restic archive has no executable.",
                 3,
             );
-        return executable;
     } finally {
         zip.close();
     }
+}
+
+async function installVerifiedResticBinary(
+    archive: string,
+    destination: string,
+    asset: ResticAsset,
+    signal?: AbortSignal,
+): Promise<void> {
+    await atomicWrite(
+        destination,
+        async (file) => {
+            if (asset.compression === "bz2") {
+                const failure = () => {
+                    throw new CrafleetError(
+                        "RESTIC_CHECKSUM",
+                        "The cached restic archive could not be read at its pinned size.",
+                        3,
+                    );
+                };
+                const cached = await readBoundedRegularFile(archive, {
+                    maxBytes: asset.size,
+                    failure,
+                    ...(signal ? { signal } : {}),
+                });
+                decodeVerifiedResticBzip(
+                    (cached ?? failure()).bytes,
+                    asset,
+                    (chunk) => {
+                        signal?.throwIfAborted();
+                        // The bzip2 decoder writes through a synchronous byte sink.
+                        for (let offset = 0; offset < chunk.length; ) {
+                            const written = writeSync(
+                                file.fd,
+                                chunk,
+                                offset,
+                                chunk.length - offset,
+                            );
+                            if (written === 0)
+                                throw new Error("Short restic write");
+                            offset += written;
+                        }
+                    },
+                );
+            } else {
+                await extractVerifiedResticZip(
+                    archive,
+                    asset,
+                    async (chunk) => {
+                        signal?.throwIfAborted();
+                        await file.writeFile(chunk);
+                    },
+                );
+            }
+            signal?.throwIfAborted();
+        },
+        0o700,
+    );
 }
 
 export class ResticBootstrap {
@@ -268,59 +331,58 @@ export class ResticBootstrap {
                                 receiptPath,
                                 asset,
                             )
-                        )
+                        ) {
+                            await this.verifyVersion(
+                                executable,
+                                options.signal,
+                            );
                             return;
-                        let archiveBytes: Buffer;
-                        if (await exists(archive)) {
-                            await assertNoSymlinks(archive);
-                            archiveBytes = await readFile(archive);
-                            verifyResticArchive(archiveBytes, asset);
-                        } else {
+                        }
+                        if (!(await exists(archive))) {
                             if (options.offline)
                                 throw new CrafleetError(
                                     "RESTIC_OFFLINE",
                                     "The pinned restic binary is not cached. Run crafleet tools prepare restic while online first.",
                                     3,
                                 );
-                            archiveBytes = await progressStep(
+                            await progressStep(
                                 options.onProgress,
                                 "restic-download",
                                 "Downloading restic",
-                                () => this.download(asset, options.signal),
+                                () =>
+                                    atomicWrite(archive, (file) =>
+                                        this.download(
+                                            asset,
+                                            file,
+                                            options.signal,
+                                        ),
+                                    ),
                             );
-                            await atomicWrite(archive, archiveBytes);
                         }
                         options.signal?.throwIfAborted();
-                        const binary = await progressStep(
+                        await progressStep(
                             options.onProgress,
                             "restic-extract",
                             "Verifying and extracting restic",
-                            async () =>
-                                asset.compression === "bz2"
-                                    ? decodeVerifiedResticBzip(
-                                          archiveBytes,
-                                          asset,
-                                      )
-                                    : await extractVerifiedResticZip(
-                                          archive,
-                                          asset,
-                                      ),
+                            () =>
+                                installVerifiedResticBinary(
+                                    archive,
+                                    executable,
+                                    asset,
+                                    options.signal,
+                                ),
                         );
-                        options.signal?.throwIfAborted();
-                        await atomicWrite(executable, binary, 0o700);
                         await chmod(executable, 0o700);
                         await this.verifyVersion(executable, options.signal);
+                        const binary = await hashBackupFile(executable);
                         await writeJson(receiptPath, {
                             archiveSha256: asset.sha256,
-                            binarySha256: createHash("sha256")
-                                .update(binary)
-                                .digest("hex"),
-                            binaryBytes: binary.length,
+                            binarySha256: binary.sha256,
+                            binaryBytes: binary.bytes,
                             version: RESTIC_VERSION,
                         } satisfies CachedResticReceipt);
                     },
                 );
-                await this.verifyVersion(executable, options.signal);
                 return { path: executable, version: RESTIC_VERSION };
             },
         );
@@ -384,8 +446,9 @@ export class ResticBootstrap {
 
     private async download(
         asset: ResticAsset,
+        file: FileHandle,
         signal?: AbortSignal,
-    ): Promise<Buffer> {
+    ): Promise<void> {
         let url = `https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/${asset.name}`;
         const abort = runtimeTimeoutSignal(
             "backup.resticDownloadTimeoutMs",
@@ -452,7 +515,7 @@ export class ResticBootstrap {
                 );
             }
             const reader = response.body.getReader();
-            const chunks: Buffer[] = [];
+            const hash = createHash("sha256");
             let size = 0;
             try {
                 while (true) {
@@ -465,15 +528,18 @@ export class ResticBootstrap {
                             "The restic archive exceeds its pinned size.",
                             3,
                         );
-                    chunks.push(Buffer.from(next.value));
+                    hash.update(next.value);
+                    await file.writeFile(next.value);
                 }
             } finally {
-                await reader.cancel();
+                await reader.cancel().catch(() => undefined);
                 reader.releaseLock();
             }
-            const bytes = Buffer.concat(chunks);
-            verifyResticArchive(bytes, asset);
-            return bytes;
+            verifyResticDigest(
+                { bytes: size, sha256: hash.digest("hex") },
+                asset,
+            );
+            return;
         }
         throw new CrafleetError(
             "RESTIC_DOWNLOAD",

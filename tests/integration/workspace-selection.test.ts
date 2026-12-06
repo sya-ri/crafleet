@@ -137,7 +137,7 @@ describe("workspace command selection", () => {
         expect(result.stdout.indexOf("alpha")).toBeLessThan(
             result.stdout.indexOf("beta"),
         );
-        expect(result.stderr).toContain(`${command}: Completed`);
+        expect(result.stderr).toBe("");
     });
 
     it.each([false, true])(
@@ -245,7 +245,7 @@ describe("workspace command selection", () => {
                 expect(result.stdout.match(/^One\s+/gm)).toHaveLength(2);
                 expect(result.stdout.match(/^LongerName\s+/gm)).toHaveLength(1);
                 expect(result.stderr).toContain("Error [TEST_PROVIDER]");
-                expect(result.stderr).toContain("Finished with errors");
+                expect(result.stderr).not.toContain("Finished with errors");
             }
         },
     );

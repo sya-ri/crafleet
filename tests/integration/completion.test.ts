@@ -351,8 +351,7 @@ describe("offline command completion", () => {
             stdout = "";
             await runCli(["completion", shell], entry);
             expect(stdout).toBe(`${json.result}\n`);
-            expect(stderr).toContain("completion: Starting");
-            expect(stderr).toContain("completion: Completed");
+            expect(stderr).toBe("");
         }
     });
 

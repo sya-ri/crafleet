@@ -120,5 +120,5 @@ The documented limits are defaults. Configure supported limits with `settings` i
 
 ## Command progress
 
-Human-readable commands report progress on stderr; interrupted inspections may show partial results before the error.
+Human-readable commands show fast results directly. Longer commands display live progress in terminals and periodic updates on redirected stderr. Interrupted inspections may show partial results before their error.
 Use `--json` for structured results without progress output. See the [automation contract](automation.md) for the output format.
