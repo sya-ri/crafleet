@@ -821,11 +821,15 @@ describe("CLI usage and package-style project management", () => {
             intent: "stopped",
         });
     });
-    it("prints human-facing results by default and preserves explicit JSON", async () => {
+    it("matches CLI output snapshots for a stopped server and preserves JSON", async () => {
+        useRedirectedOutput();
         const status = await command(["status"], project, false);
         expect(status.code).toBe(0);
-        expect(status.output).toBe("Server: stopped\n");
-        expect(status.output).not.toContain("{");
+        expect(status.output).toMatch(/^STATUS\s+stopped$/mu);
+        expect(status.errors).toBe("");
+        await expect(status.output).toMatchFileSnapshot(
+            "./snapshots/cli/project-stopped-status.stdout.txt",
+        );
 
         const json = await command(["status"], project, true);
         expect(json.output).toBe(

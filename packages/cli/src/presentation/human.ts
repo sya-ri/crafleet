@@ -6,7 +6,7 @@ import {
     stableStringify,
 } from "@crafleet/core";
 import { renderCompletionSetup } from "./completion-setup.js";
-import { cellText, renderTable } from "./table.js";
+import { cellText, renderTable, wideTableFits } from "./table.js";
 import { sanitizeInlineTerminalOutput } from "./terminal.js";
 
 type ResultRecord = Record<string, unknown>;
@@ -597,6 +597,47 @@ function lifecycleRows(result: unknown): LifecycleRow[] {
     return rows;
 }
 
+const statusColumns = [
+    "STATUS",
+    "INTENT",
+    "JAVA PID",
+    "RUNNER PID",
+    "LAST EXIT",
+    "ACTIVE ID",
+] as const;
+const workspaceStatusColumns = ["PROJECT", ...statusColumns];
+
+function statusCells(
+    status: ResultRecord | undefined,
+    shortActiveId = false,
+): unknown[] {
+    const activeId = optionalText(status?.activeId);
+    return [
+        text(status?.status, "unknown"),
+        status?.intent,
+        status?.javaPid,
+        status?.pid,
+        typeof status?.clean === "boolean"
+            ? status.clean
+                ? "clean"
+                : "unclean"
+            : undefined,
+        shortActiveId ? activeId?.slice(0, 8) : activeId,
+    ];
+}
+
+function renderStatusFields(
+    values: readonly unknown[],
+    width?: number,
+): string {
+    return renderTable(
+        ["FIELD", "VALUE"],
+        statusColumns.map((column, index) => [column, values[index]]),
+        width,
+        { compact: true },
+    );
+}
+
 function renderWorkspaceStatus(rows: LifecycleRow[], width?: number): string {
     if (!rows.length) return "No servers were selected.";
 
@@ -605,7 +646,7 @@ function renderWorkspaceStatus(rows: LifecycleRow[], width?: number): string {
             (state) => [state, 0] as const,
         ),
     );
-    const statuses: unknown[][] = [];
+    const statuses: { project: string; values: unknown[] }[] = [];
     const failures: string[] = [];
     for (const row of rows) {
         const status = record(row.value);
@@ -616,19 +657,10 @@ function renderWorkspaceStatus(rows: LifecycleRow[], width?: number): string {
             failures.push(formatFailure(row.label, row.code, row.message));
             continue;
         }
-        statuses.push([
-            row.label,
-            state,
-            status?.intent,
-            status?.javaPid,
-            status?.pid,
-            typeof status?.clean === "boolean"
-                ? status.clean
-                    ? "clean"
-                    : "unclean"
-                : undefined,
-            optionalText(status?.activeId)?.slice(0, 8),
-        ]);
+        statuses.push({
+            project: row.label,
+            values: statusCells(status, true),
+        });
     }
 
     const summary = [...counts]
@@ -638,22 +670,21 @@ function renderWorkspaceStatus(rows: LifecycleRow[], width?: number): string {
     const lines = [
         `Status for ${rows.length} ${plural(rows.length, "server")} (${summary}).`,
     ];
-    if (statuses.length)
-        lines.push(
-            renderTable(
-                [
-                    "PROJECT",
-                    "STATUS",
-                    "INTENT",
-                    "JAVA PID",
-                    "RUNNER PID",
-                    "LAST EXIT",
-                    "ACTIVE ID",
-                ],
-                statuses,
-                width,
-            ),
-        );
+    if (statuses.length) {
+        const table = wideTableFits(workspaceStatusColumns, width)
+            ? renderTable(
+                  workspaceStatusColumns,
+                  statuses.map(({ project, values }) => [project, ...values]),
+                  width,
+              )
+            : statuses
+                  .map(
+                      ({ project, values }) =>
+                          `${project}\n${renderStatusFields(values, width)}`,
+                  )
+                  .join("\n\n");
+        lines.push(table);
+    }
     return [...lines, ...failures].join("\n");
 }
 
@@ -663,8 +694,12 @@ function renderRuntime(
     dryRun: boolean,
     width?: number,
 ): string {
-    if (command === "status" && !Array.isArray(result))
-        return formatServerStatus(result).join("\n");
+    if (command === "status" && !Array.isArray(result)) {
+        const status = record(result);
+        return status
+            ? renderStatusFields(statusCells(status), width)
+            : "Server status is unavailable.";
+    }
     if (command === "stop" && !Array.isArray(result))
         return [
             ...(dryRun ? ["Stop preview; no stop signal was sent."] : []),

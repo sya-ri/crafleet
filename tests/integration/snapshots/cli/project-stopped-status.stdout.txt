@@ -1,0 +1,8 @@
+FIELD       VALUE
+----------  -------
+STATUS      stopped
+INTENT      -
+JAVA PID    -
+RUNNER PID  -
+LAST EXIT   -
+ACTIVE ID   -

@@ -263,6 +263,17 @@ describe("workspace command selection", () => {
         await expect(detail.stdout).toMatchFileSnapshot(
             "./snapshots/cli/project-running-status.stdout.txt",
         );
+
+        const narrow = await execute(
+            ["status", "--set", "display.maxTableWidthColumns=40"],
+            false,
+        );
+        expect(narrow.code).toBe(0);
+        expect(narrow.stderr).toBe("");
+        expect(narrow.stdout.match(/^FIELD\s+VALUE$/gm)).toHaveLength(2);
+        await expect(narrow.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-narrow-status.stdout.txt",
+        );
         expect(prompts.choose).not.toHaveBeenCalled();
     });
 

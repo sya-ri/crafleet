@@ -120,9 +120,14 @@ CONSOLE_DETACH_RESULT = [
     "Detached from the server console; the server was not stopped.",
 ]
 STATUS_RESULT = [
-    "Server: running",
-    f"  Active installation: {INSTALLATION_ID}",
-    "  Process: runner 5360, Java 2968",
+    "FIELD       VALUE",
+    "----------  ------------------------------------",
+    "STATUS      running",
+    "INTENT      running",
+    "JAVA PID    2968",
+    "RUNNER PID  5360",
+    "LAST EXIT   -",
+    f"ACTIVE ID   {INSTALLATION_ID}",
 ]
 BACKUP_COMMAND = (
     "crafleet -C survival backup setup --path /backup "

@@ -37,10 +37,47 @@ export function wrapHumanText(value: string, width?: number): string {
         .join("\n");
 }
 
+const minimumWideTableWidth = 44;
+
+function minimumColumnWidths(
+    headers: readonly string[],
+    compact: boolean,
+): number[] {
+    return headers.map((header) =>
+        Math.max(compact ? 1 : 8, visibleWidth(header)),
+    );
+}
+
+function tableWidth(columns: readonly number[]): number {
+    return columns.reduce(
+        (total, width) => total + width,
+        Math.max(0, columns.length - 1) * 2,
+    );
+}
+
+export function wideTableFits(
+    headers: readonly string[],
+    width?: number,
+): boolean {
+    return (
+        terminalWidth(width) >=
+        Math.max(
+            minimumWideTableWidth,
+            tableWidth(
+                minimumColumnWidths(
+                    headers.map((header) => cellText(header)),
+                    false,
+                ),
+            ),
+        )
+    );
+}
+
 export function renderTable(
     headers: readonly string[],
     rows: readonly (readonly unknown[])[],
     width?: number,
+    { compact = false }: { compact?: boolean } = {},
 ): string {
     if (!headers.length || !rows.length) return "";
     const columns = headers.map((header) => cellText(header));
@@ -48,15 +85,12 @@ export function renderTable(
         columns.map((_, index) => cellText(row[index])),
     );
     const available = terminalWidth(width);
-    const gaps = (columns.length - 1) * 2;
-    const minimums = columns.map((header) => Math.max(8, visibleWidth(header)));
-    if (
-        available <
-        Math.max(
-            44,
-            minimums.reduce((a, b) => a + b, gaps),
-        )
-    ) {
+    const minimums = minimumColumnWidths(columns, compact);
+    const minimumWidth = Math.max(
+        compact ? 0 : minimumWideTableWidth,
+        tableWidth(minimums),
+    );
+    if (available < minimumWidth) {
         return values
             .map((row) =>
                 columns
@@ -90,7 +124,7 @@ export function renderTable(
         ),
     );
     // Shrink the widest column first, without ever omitting part of a value.
-    while (widths.reduce((a, b) => a + b, gaps) > available) {
+    while (tableWidth(widths) > available) {
         let widest = -1;
         for (const [index, size] of widths.entries())
             if (
