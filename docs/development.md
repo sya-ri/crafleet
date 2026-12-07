@@ -25,7 +25,7 @@ Integration tests use temporary files, HTTP servers, and subprocesses. Fault inj
 
 ## CLI output snapshots
 
-[CLI snapshots](../tests/integration/snapshots/cli) cover help for every registered command, including the shell completion entry point. They also cover displayed results for workspace inventories, two workspaces with active servers, deployment and lifecycle previews, managed files, addons, backup history and repository checks, and command errors. Fixtures use fixed PIDs and backup data. The workspace inventory stores project paths relative to the fixture root, and the tool preview and addon catalog use placeholders for the home directory and release version.
+[CLI snapshots](../tests/integration/snapshots/cli) cover help for every registered command, including the shell completion entry point. They also cover displayed results for workspace status and update reports, deployment and lifecycle previews, managed files, artifact changes, addons, backup operations, shell completion, and command errors. Fixtures use fixed PIDs and backup data. The workspace inventory stores project paths relative to the fixture root, and the tool preview and addon catalog use placeholders for the home directory and release version.
 
 Run the first command to compare against the saved files. Use `--update` after an intentional output change.
 

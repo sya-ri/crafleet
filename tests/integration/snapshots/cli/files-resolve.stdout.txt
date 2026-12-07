@@ -1,0 +1,1 @@
+Resolved server.properties using the base version.

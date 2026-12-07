@@ -1,0 +1,2 @@
+Discarded pending installations for 1 project. Desired YAML and lock entries are
+unchanged.

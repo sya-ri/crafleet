@@ -1,0 +1,2 @@
+Stopped tracking 1 configuration file. Runtime files are unchanged.
+  server.properties

@@ -1,0 +1,4 @@
+Server: running
+  Runtime intent: running
+  Active installation: a13f924b-0000-4000-8000-000000000001
+  Process: runner 2101, Java 2201

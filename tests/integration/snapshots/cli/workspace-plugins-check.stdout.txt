@@ -1,12 +1,5 @@
-4 updates available.
-Project: alpha
-NAME        LOCKED    LATEST    STATUS
-----------  --------  --------  ----------------
-One         -         2.0       update available
-LongerName  -         2.0       update available
-
-Project: beta
-NAME        LOCKED    LATEST    STATUS
-----------  --------  --------  ----------------
-One         -         2.0       update available
-LongerName  -         2.0       update available
+2 plugin updates available across 2 projects.
+PLUGIN      LATEST    PROJECTS
+----------  --------  -----------
+One         2.0       alpha, beta
+LongerName  2.0       alpha, beta

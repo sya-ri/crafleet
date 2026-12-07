@@ -58,7 +58,7 @@ afterEach(async () => {
 });
 
 describe("runtime settings propagation", () => {
-    it("exposes purpose-specific names consistently in YAML, environment, CLI and the catalog", async () => {
+    it("exposes setting sources and matches CLI output snapshots for the catalog", async () => {
         const dir = await root();
         await project(
             dir,
@@ -126,6 +126,9 @@ describe("runtime settings propagation", () => {
         stdout = "";
         await runCli(["settings", "list", "-C", dir, "--json"], entry);
         expect(process.exitCode).toBe(0);
+        await expect(stdout).toMatchFileSnapshot(
+            "./snapshots/cli/settings-list.stdout.jsonl",
+        );
         expect(JSON.parse(stdout).result).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({

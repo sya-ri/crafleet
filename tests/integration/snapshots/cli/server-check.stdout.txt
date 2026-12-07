@@ -1,0 +1,5 @@
+1 update available.
+Project: example
+NAME      LOCKED    LATEST    STATUS
+--------  --------  --------  ----------------
+server    120       121       update available

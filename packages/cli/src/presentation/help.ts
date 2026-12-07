@@ -131,6 +131,16 @@ const examples: Readonly<Record<string, readonly Example[]>> = {
             commands: ["crafleet plugins add modrinth:luckperms"],
         },
     ],
+    "plugins check": [
+        {
+            description: "See available plugin updates across a workspace",
+            commands: ["crafleet plugins check"],
+        },
+        {
+            description: "Review the locked and latest versions per project",
+            commands: ["crafleet plugins check --by-project"],
+        },
+    ],
     "plugins add": [
         {
             description: "Add a plugin from Modrinth",

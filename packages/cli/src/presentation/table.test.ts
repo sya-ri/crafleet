@@ -138,10 +138,13 @@ describe("readable terminal tables", () => {
         expect(status).toContain("INTENT");
         expect(status).toContain("123");
         expect(status).toContain("active-1");
-        expect(status).toContain("alpha: runner 456; last shutdown clean.");
         expect(status).toContain(
-            "beta: runner unknown; last shutdown unknown.",
+            "Status for 2 servers (1 running, 1 stopped).",
         );
+        expect(status).toMatch(
+            /alpha\s+running\s+running\s+123\s+456\s+clean\s+active-1/u,
+        );
+        expect(status).toMatch(/^beta\s+stopped\s+stopped\s+-\s+-\s+-\s+-$/mu);
     });
 
     it("keeps JSON unchanged and uses stable plain output with NO_COLOR and non-TTY streams", () => {

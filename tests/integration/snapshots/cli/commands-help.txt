@@ -541,7 +541,8 @@ USAGE
   crafleet plugins check [options] [plugins...]
 
 FLAGS
-  -h, --help  display help for command
+  --by-project  show all checked plugins for each project
+  -h, --help    display help for command
 
 GLOBAL FLAGS
   -C, --cwd <directory>  Project or workspace directory
@@ -554,6 +555,13 @@ GLOBAL FLAGS
   --set <key=value>      Override a runtime setting (repeatable; -1 means
                          unlimited where supported) (default: [])
   --dry-run              Preview without changing declarations or runtime data
+
+EXAMPLES
+  # See available plugin updates across a workspace
+  $ crafleet plugins check
+
+  # Review the locked and latest versions per project
+  $ crafleet plugins check --by-project
 
 LEARN MORE
   Use 'crafleet --help' to see all commands.

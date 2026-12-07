@@ -137,7 +137,7 @@ describe("workspace command selection", () => {
     it.each([
         ["validate", "Validated 2 projects."],
         ["workspace list", "2 workspace projects:"],
-        ["status", "Status for 2 servers."],
+        ["status", "Status for 2 servers (2 stopped)."],
         ["server", "PROJECT"],
         ["deploy plan", "Deployment preview for 2 projects:"],
     ])(
@@ -195,7 +195,7 @@ describe("workspace command selection", () => {
                     status: "running",
                     pid: 2101,
                     javaPid: 2201,
-                    activeId: "00000000-0000-4000-8000-000000000001",
+                    activeId: "a13f924b-0000-4000-8000-000000000001",
                 },
             ],
             [
@@ -208,7 +208,7 @@ describe("workspace command selection", () => {
                     status: "running",
                     pid: 2103,
                     javaPid: 2203,
-                    activeId: "00000000-0000-4000-8000-000000000003",
+                    activeId: "b623f17a-0000-4000-8000-000000000003",
                 },
             ],
             [
@@ -217,7 +217,7 @@ describe("workspace command selection", () => {
                     status: "running",
                     pid: 2104,
                     javaPid: 2204,
-                    activeId: "00000000-0000-4000-8000-000000000004",
+                    activeId: "f92863bc-0000-4000-8000-000000000004",
                 },
             ],
         ]);
@@ -253,7 +253,44 @@ describe("workspace command selection", () => {
                 `./snapshots/cli/workspace-${name}-status.stdout.jsonl`,
             );
         }
+        const detail = await execute(
+            ["status"],
+            false,
+            path.join(root, "servers", "alpha"),
+        );
+        expect(detail.code).toBe(0);
+        expect(detail.stderr).toBe("");
+        await expect(detail.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/project-running-status.stdout.txt",
+        );
         expect(prompts.choose).not.toHaveBeenCalled();
+    });
+
+    it("matches CLI output snapshots with unknown status and a failed inspection", async () => {
+        useRedirectedOutput();
+        await writeRuntimeIntent(
+            path.join(root, "servers", "alpha"),
+            "running",
+        );
+        vi.spyOn(NodeServerController.prototype, "status").mockImplementation(
+            async function (this: NodeServerController) {
+                if (path.basename(this.projectDir) === "beta")
+                    throw new CrafleetError(
+                        "TEST_STATUS",
+                        "Cannot read runner status.",
+                        3,
+                    );
+                return { status: "unknown" };
+            },
+        );
+        const result = await execute(["status"], false);
+        expect(result.code).toBe(3);
+        await expect(result.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-status-partial.stdout.txt",
+        );
+        await expect(result.stderr).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-status-partial.stderr.txt",
+        );
     });
 
     it.each([false, true])(
@@ -320,13 +357,45 @@ describe("workspace command selection", () => {
         await declarePlugins("beta");
         const checked = await execute(["plugins", "check"], false);
         expect(checked.code).toBe(0);
-        expect(checked.stdout.match(/4 updates available\./g)).toHaveLength(1);
-        expect(checked.stdout.match(/^Project: /gm)).toHaveLength(2);
-        expect(checked.stdout.match(/^NAME\s+/gm)).toHaveLength(2);
         expect(checked.stderr).toBe("");
-        expect(checked.stdout).toContain("\n\nProject: beta\n");
+        expect(checked.stdout).toContain(
+            "2 plugin updates available across 2 projects.",
+        );
         await expect(checked.stdout).toMatchFileSnapshot(
             "./snapshots/cli/workspace-plugins-check.stdout.txt",
+        );
+
+        const detailed = await execute(
+            ["plugins", "check", "--by-project"],
+            false,
+        );
+        expect(detailed.code).toBe(0);
+        expect(detailed.stderr).toBe("");
+        await expect(detailed.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-plugins-check-by-project.stdout.txt",
+        );
+
+        const json = await execute(["plugins", "check"]);
+        const filteredCheck = await execute(
+            ["plugins", "check", "--filter", "beta"],
+            false,
+        );
+        expect(filteredCheck.code).toBe(0);
+        expect(filteredCheck.stderr).toBe("");
+        await expect(filteredCheck.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-plugins-check-filtered.stdout.txt",
+        );
+
+        const jsonDetailed = await execute([
+            "plugins",
+            "check",
+            "--by-project",
+        ]);
+        expect(json.code).toBe(0);
+        expect(json.stderr).toBe("");
+        expect(jsonDetailed).toEqual(json);
+        await expect(json.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/workspace-plugins-check.stdout.jsonl",
         );
     });
 

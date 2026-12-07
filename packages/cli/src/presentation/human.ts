@@ -1,6 +1,10 @@
 import type { CompletionSetupPlan } from "@crafleet/adapters";
 import { runtimeLimit } from "@crafleet/adapters";
-import { type ResolvedSettings, settingLimit } from "@crafleet/core";
+import {
+    type ResolvedSettings,
+    settingLimit,
+    stableStringify,
+} from "@crafleet/core";
 import { renderCompletionSetup } from "./completion-setup.js";
 import { cellText, renderTable } from "./table.js";
 import { sanitizeInlineTerminalOutput } from "./terminal.js";
@@ -12,6 +16,8 @@ export interface HumanResultContext {
     dryRun: boolean;
     stream?: boolean;
     width?: number;
+    partial?: boolean;
+    pluginUpdatesByProject?: boolean;
     resultSettings?: ReadonlyMap<unknown, ResolvedSettings>;
 }
 
@@ -404,6 +410,76 @@ function renderUpdateCheck(
     return lines.join("\n");
 }
 
+function renderPluginUpdateSummary(
+    projects: ResultRecord[],
+    width?: number,
+): string {
+    const targets = new Map<
+        string,
+        { names: Set<string>; version: string; projects: Set<string> }
+    >();
+    const affected = new Set<ResultRecord>();
+    const localFiles: unknown[][] = [];
+    let checked = false;
+
+    for (const project of projects) {
+        const label = cellText(project.project);
+        for (const update of records(project.updates)) {
+            checked = true;
+            const name = cellText(update.name);
+            if (update.kind === "local") {
+                localFiles.push([label, name, update.lockedVersion]);
+                continue;
+            }
+            if (update.kind !== "provider" || update.updateAvailable !== true)
+                continue;
+
+            const key = stableStringify([
+                update.latestSource ?? [project.project, update.name],
+                update.latestVersion,
+            ]);
+            let target = targets.get(key);
+            if (!target) {
+                target = {
+                    names: new Set(),
+                    version: cellText(update.latestVersion),
+                    projects: new Set(),
+                };
+                targets.set(key, target);
+            }
+            target.names.add(name);
+            target.projects.add(label);
+            affected.add(project);
+        }
+    }
+
+    if (!checked) return "No plugins are declared for update checks.";
+    const lines = [
+        targets.size
+            ? `${targets.size} plugin ${plural(targets.size, "update")} available across ${affected.size} ${plural(affected.size, "project")}.`
+            : "No newer provider versions are available.",
+    ];
+    if (targets.size)
+        lines.push(
+            renderTable(
+                ["PLUGIN", "LATEST", "PROJECTS"],
+                Array.from(targets.values(), (target) => [
+                    [...target.names].join(", "),
+                    target.version,
+                    [...target.projects].join(", "),
+                ]),
+                width,
+            ),
+        );
+    if (localFiles.length)
+        lines.push(
+            "",
+            "Local plugin files (reimport from their project):",
+            renderTable(["PROJECT", "PLUGIN", "LOCKED"], localFiles, width),
+        );
+    return lines.join("\n");
+}
+
 function isDeploymentPlan(value: unknown): boolean {
     const item = record(value);
     return Boolean(
@@ -521,6 +597,66 @@ function lifecycleRows(result: unknown): LifecycleRow[] {
     return rows;
 }
 
+function renderWorkspaceStatus(rows: LifecycleRow[], width?: number): string {
+    if (!rows.length) return "No servers were selected.";
+
+    const counts = new Map<string, number>(
+        ["running", "starting", "stopping", "stopped", "unknown", "failed"].map(
+            (state) => [state, 0] as const,
+        ),
+    );
+    const statuses: unknown[][] = [];
+    const failures: string[] = [];
+    for (const row of rows) {
+        const status = record(row.value);
+        const state = row.failed ? "failed" : text(status?.status, "unknown");
+        counts.set(state, (counts.get(state) ?? 0) + 1);
+
+        if (row.failed) {
+            failures.push(formatFailure(row.label, row.code, row.message));
+            continue;
+        }
+        statuses.push([
+            row.label,
+            state,
+            status?.intent,
+            status?.javaPid,
+            status?.pid,
+            typeof status?.clean === "boolean"
+                ? status.clean
+                    ? "clean"
+                    : "unclean"
+                : undefined,
+            optionalText(status?.activeId)?.slice(0, 8),
+        ]);
+    }
+
+    const summary = [...counts]
+        .filter(([, count]) => count)
+        .map(([state, count]) => `${count} ${state}`)
+        .join(", ");
+    const lines = [
+        `Status for ${rows.length} ${plural(rows.length, "server")} (${summary}).`,
+    ];
+    if (statuses.length)
+        lines.push(
+            renderTable(
+                [
+                    "PROJECT",
+                    "STATUS",
+                    "INTENT",
+                    "JAVA PID",
+                    "RUNNER PID",
+                    "LAST EXIT",
+                    "ACTIVE ID",
+                ],
+                statuses,
+                width,
+            ),
+        );
+    return [...lines, ...failures].join("\n");
+}
+
 function renderRuntime(
     result: unknown,
     command: string,
@@ -536,6 +672,7 @@ function renderRuntime(
         ].join("\n");
 
     const rows = lifecycleRows(result);
+    if (command === "status") return renderWorkspaceStatus(rows, width);
     if (!rows.length)
         return dryRun
             ? `No ${command} operation is planned.`
@@ -551,44 +688,12 @@ function renderRuntime(
               ? "Stop"
               : "Start";
     const lines = [
-        command === "status"
-            ? `Status for ${rows.length} ${plural(rows.length, "server")}.`
-            : dryRun
-              ? `${action} preview completed for ${completed} ${plural(completed, "server")}${failures ? `; ${failures} failed inspection` : ""}. No lifecycle action was performed.`
-              : failures
-                ? `${action} completed for ${completed} ${plural(completed, "server")}; ${failures} failed.`
-                : `${command === "restart" ? "Restarted" : command === "stop" ? "Stopped" : "Started"} ${rows.length} ${plural(rows.length, "server")}.`,
+        dryRun
+            ? `${action} preview completed for ${completed} ${plural(completed, "server")}${failures ? `; ${failures} failed inspection` : ""}. No lifecycle action was performed.`
+            : failures
+              ? `${action} completed for ${completed} ${plural(completed, "server")}; ${failures} failed.`
+              : `${command === "restart" ? "Restarted" : command === "stop" ? "Stopped" : "Started"} ${rows.length} ${plural(rows.length, "server")}.`,
     ];
-    if (command === "status") {
-        const statuses = rows.filter((row) => !row.failed && record(row.value));
-        lines.push(
-            renderTable(
-                ["PROJECT", "STATUS", "INTENT", "JAVA PID", "ACTIVE"],
-                statuses.map((row) => {
-                    const status = record(row.value);
-                    return [
-                        row.label,
-                        status?.status,
-                        status?.intent,
-                        status?.javaPid,
-                        status?.activeId,
-                    ];
-                }),
-                width,
-            ),
-        );
-        for (const row of rows) {
-            if (row.failed)
-                lines.push(formatFailure(row.label, row.code, row.message));
-            else {
-                const status = record(row.value);
-                lines.push(
-                    `${row.label}: runner ${text(status?.pid, "unknown")}; last shutdown ${typeof status?.clean === "boolean" ? (status.clean ? "clean" : "unclean") : "unknown"}.`,
-                );
-            }
-        }
-        return lines.filter(Boolean).join("\n");
-    }
     for (const row of rows) {
         if (row.failed) {
             lines.push(formatFailure(row.label, row.code, row.message));
@@ -1274,8 +1379,14 @@ export function renderHumanResult(
             return renderPluginList(result, width);
         case "server":
             return renderServerList(result, width);
-        case "plugins check":
-            return renderUpdateCheck(result, "plugins", width);
+        case "plugins check": {
+            const projects = records(result);
+            return projects.length > 1 &&
+                !context.pluginUpdatesByProject &&
+                !context.partial
+                ? renderPluginUpdateSummary(projects, width)
+                : renderUpdateCheck(result, "plugins", width);
+        }
         case "server check":
             return renderUpdateCheck(result, "server", width);
         case "start":
