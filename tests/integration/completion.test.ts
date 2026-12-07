@@ -311,7 +311,7 @@ describe("offline command completion", () => {
         });
     });
 
-    it("keeps JSON quiet and shell scripts intact while reporting human progress on stderr", async () => {
+    it("matches CLI output snapshots for shell scripts and quiet JSON completion", async () => {
         let stdout = "";
         let stderr = "";
         vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
@@ -339,6 +339,9 @@ describe("offline command completion", () => {
             entry,
         );
         expect(JSON.parse(stdout)).toEqual({ ok: true, result: ["alpha"] });
+        await expect(stdout).toMatchFileSnapshot(
+            "./snapshots/cli/completion-candidates.stdout.jsonl",
+        );
         expect(stderr).toBe("");
         for (const shell of ["bash", "zsh", "fish", "powershell"]) {
             stdout = "";
@@ -352,6 +355,9 @@ describe("offline command completion", () => {
             await runCli(["completion", shell], entry);
             expect(stdout).toBe(`${json.result}\n`);
             expect(stderr).toBe("");
+            await expect(stdout.slice(0, -1)).toMatchFileSnapshot(
+                `./snapshots/cli/completion-${shell}.stdout.txt`,
+            );
         }
     });
 

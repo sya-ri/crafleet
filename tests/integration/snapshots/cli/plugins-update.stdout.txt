@@ -1,0 +1,4 @@
+Resolved updates and prepared 1 pending installation.
+example: pending ready; declared plugins: Example
+Running JARs were not replaced.
+Apply the pending installation with crafleet start or crafleet restart.

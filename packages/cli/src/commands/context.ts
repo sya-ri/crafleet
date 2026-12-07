@@ -164,8 +164,12 @@ export class CommandContext {
         this.progress?.pause();
         try {
             if (partial)
-                printResult("Partial results:", false, this.presentation);
-            printResult(result, false, this.presentation);
+                printResult("Partial results:\n", false, this.presentation);
+            printResult(
+                result,
+                false,
+                partial ? { ...this.presentation, partial } : this.presentation,
+            );
         } catch {
             this.onProgress({
                 id: "result-display",
@@ -525,6 +529,10 @@ export class CommandContext {
                             command: path,
                             dryRun: globals.dryRun ?? false,
                             resultSettings: this.resultSettings,
+                            ...(path === "plugins check" &&
+                            current.opts().byProject
+                                ? { pluginUpdatesByProject: true }
+                                : {}),
                             ...(isStreamingCommand(current) && !globals.dryRun
                                 ? { stream: true }
                                 : {}),

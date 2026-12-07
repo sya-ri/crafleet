@@ -29,6 +29,8 @@ Live deployment skips the full cold backup even when a repository is configured.
 
 `deploy plan` distinguishes the deployed installation from the runner's launch identity and reports activation as unconfirmed after a live deployment. A manual reload cannot be verified by Crafleet. Complete recovery groups use the same settings-only path for every member when any member is running; all members are checked before writing. An interrupted live group is rolled back after shutdown unless the complete group had committed.
 
+A workspace-wide `plugins check` reports each available download once and lists the projects that need it. Releases that resolve to different artifacts stay separate. Use `plugins check --by-project` to see each project's locked and latest versions, or `--filter <project>` to check one project. JSON results include each project's checks.
+
 ### Plugin sources
 
 ```text
@@ -50,7 +52,7 @@ Run `plugins add` without sources for the interactive Modrinth browser. Space se
 
 | Command | Effect |
 | --- | --- |
-| `status` | Show process state and persisted running/stopped intent. |
+| `status` | Show state counts and one row per server in a table, including for a single project. Narrow terminals use one field table per project. JSON includes full installation IDs. |
 | `start`, `restart`, `stop` | Start, gracefully restart, or stop and verify Java's exit. |
 | `run` | Start and follow logs; Ctrl-C requests shutdown. |
 | `console` | Show recent logs and accept commands; Ctrl-C detaches. |

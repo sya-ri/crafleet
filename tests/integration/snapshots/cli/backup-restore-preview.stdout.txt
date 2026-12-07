@@ -1,0 +1,1 @@
+Restore plan verified aaaaaaaa for <restore-directory>; 3.00 KiB required.

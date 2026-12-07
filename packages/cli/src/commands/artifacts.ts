@@ -338,6 +338,10 @@ export function registerArtifactCommands(
             .command("check [plugins...]")
             .description(
                 "Check provider updates without editing declarations or runtime data.",
+            )
+            .option(
+                "--by-project",
+                "show all checked plugins for each project",
             ),
         async ([names], command) =>
             pluginUpdateChecks(

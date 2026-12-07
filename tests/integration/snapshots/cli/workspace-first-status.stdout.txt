@@ -1,7 +1,6 @@
-Status for 2 servers.
-PROJECT   STATUS    INTENT    JAVA PID  ACTIVE
---------  --------  --------  --------  ------------------------------------
-alpha     running   running   2201      00000000-0000-4000-8000-000000000001
-beta      stopped   stopped   -         -
-alpha: runner 2101; last shutdown unknown.
-beta: runner unknown; last shutdown clean.
+Status for 2 servers (1 running, 1 stopped).
+
+PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID
+--------  --------  --------  --------  ----------  ---------  ---------
+alpha     running   running   2201      2101        -          a13f924b
+beta      stopped   stopped   -         -           clean      -

@@ -172,6 +172,49 @@ describe("human CLI result presentation", () => {
         expect(output).not.toContain("b0mk8uS6");
     });
 
+    it("combines matching releases and keeps different artifacts, local files and current versions distinct", () => {
+        const shared = {
+            kind: "provider",
+            name: "Example",
+            lockedVersion: "1.0",
+            latestVersion: "2.0",
+            latestSource: "modrinth:example@release2",
+            updateAvailable: true,
+        };
+        const output = render("plugins check", [
+            {
+                project: "alpha",
+                updates: [
+                    shared,
+                    { kind: "local", name: "LocalTool", lockedVersion: "4.0" },
+                ],
+            },
+            { project: "beta", updates: [{ ...shared, lockedVersion: "1.5" }] },
+            {
+                project: "gamma",
+                updates: [
+                    { ...shared, latestSource: "hangar:other@2.0" },
+                    { ...shared, name: "Current", updateAvailable: false },
+                ],
+            },
+        ]);
+        expect(output).toContain(
+            "2 plugin updates available across 3 projects.",
+        );
+        expect(output).toMatch(/^Example\s+2\.0\s+alpha, beta$/mu);
+        expect(output).toMatch(/^Example\s+2\.0\s+gamma$/mu);
+        expect(output).toMatch(/^alpha\s+LocalTool\s+4\.0$/mu);
+        expect(output).not.toContain("Current");
+
+        const latest = { ...shared, updateAvailable: false };
+        expect(
+            render("plugins check", [
+                { project: "alpha", updates: [latest] },
+                { project: "beta", updates: [latest] },
+            ]),
+        ).toBe("No newer provider versions are available.");
+    });
+
     it("renders latest plugin and server versions with scoped update hints", () => {
         expect(
             render("plugins", [
@@ -482,14 +525,14 @@ describe("human CLI result presentation", () => {
                 pid: 10,
                 clean: false,
             }),
-        ).toContain("runner 10");
+        ).toMatch(/^Server\s+running\s+-\s+-\s+10\s+unclean\s+active$/mu);
         expect(
             render("status", {
                 status: "running",
                 javaPid: 20,
                 clean: true,
             }),
-        ).toContain("runner unknown, Java 20");
+        ).toMatch(/^Server\s+running\s+-\s+20\s+-\s+clean\s+-$/mu);
         expect(
             render("stop", [
                 { project: "alpha", ok: true, result: { status: "stopped" } },

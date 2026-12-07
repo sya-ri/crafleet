@@ -1,0 +1,5 @@
+Status for 1 server (1 running).
+
+PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID
+--------  --------  --------  --------  ----------  ---------  ---------
+alpha     running   running   2201      2101        -          a13f924b

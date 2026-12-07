@@ -119,7 +119,10 @@ describe("readable terminal tables", () => {
             ],
             { command: "plugins", dryRun: false },
         );
-        expect(plugins).toContain("declaration differs from the lock");
+        expect(plugins).toContain("Project: alpha\n\nNAME");
+        expect(plugins).toContain(
+            "\n\nExample: declaration differs from the lock",
+        );
         const status = renderHumanResult(
             [
                 {
@@ -135,13 +138,17 @@ describe("readable terminal tables", () => {
             ],
             { command: "status", dryRun: false },
         );
+        expect(status).toContain("(1 running, 1 stopped).\n\nPROJECT");
         expect(status).toContain("INTENT");
         expect(status).toContain("123");
         expect(status).toContain("active-1");
-        expect(status).toContain("alpha: runner 456; last shutdown clean.");
         expect(status).toContain(
-            "beta: runner unknown; last shutdown unknown.",
+            "Status for 2 servers (1 running, 1 stopped).",
         );
+        expect(status).toMatch(
+            /alpha\s+running\s+running\s+123\s+456\s+clean\s+active-1/u,
+        );
+        expect(status).toMatch(/^beta\s+stopped\s+stopped\s+-\s+-\s+-\s+-$/mu);
     });
 
     it("keeps JSON unchanged and uses stable plain output with NO_COLOR and non-TTY streams", () => {
@@ -163,6 +170,9 @@ describe("readable terminal tables", () => {
             dryRun: false,
             width: 30,
         });
+        expect(out.mock.calls[1]?.[0]).toContain(
+            "1 workspace project:\n\nPROJECT",
+        );
         expect(out.mock.calls[1]?.[0]).not.toContain("\u001b");
         expect(err).not.toHaveBeenCalled();
         expect(outputWidth({ isTTY: false, columns: 12 })).toBe(80);

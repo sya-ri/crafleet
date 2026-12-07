@@ -1,0 +1,2 @@
+Captured 1 configuration file; 0 unchanged.
+  server.properties

@@ -1,3 +1,4 @@
+import path from "node:path";
 import {
     connectServerConsole,
     followServerLogsFrom,
@@ -6,6 +7,7 @@ import {
     readOlderServerLogs,
     readRecentServerLogs,
     readRuntimeIntent,
+    readYaml,
     recoverBackupRestore,
     recoverGroupBackupRestore,
     recoverManifests,
@@ -165,11 +167,25 @@ export function registerRuntimeCommands(
             const globals = context.globals(command);
             if (!globals.recursive && !globals.filter?.length) {
                 const controller = await context.controller(command);
-                return {
+                const status = {
                     ...(await controller.status()),
                     intent:
                         (await readRuntimeIntent(controller.projectDir))
                             ?.desired ?? null,
+                };
+                if (globals.json) return status;
+
+                // A broken declaration must still allow process inspection.
+                const declaration = (await readYaml(
+                    path.join(controller.projectDir, "crafleet.yaml"),
+                ).catch(() => undefined)) as { name?: unknown } | undefined;
+                const name = declaration?.name;
+                return {
+                    ...status,
+                    project:
+                        typeof name === "string" && name.trim()
+                            ? name
+                            : path.basename(controller.projectDir),
                 };
             }
             return context.collect(

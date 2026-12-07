@@ -1,7 +1,6 @@
-Status for 2 servers.
-PROJECT   STATUS    INTENT    JAVA PID  ACTIVE
---------  --------  --------  --------  ------------------------------------
-build     running   running   2203      00000000-0000-4000-8000-000000000003
-proxy     running   running   2204      00000000-0000-4000-8000-000000000004
-build: runner 2103; last shutdown unknown.
-proxy: runner 2104; last shutdown unknown.
+Status for 2 servers (2 running).
+
+PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID
+--------  --------  --------  --------  ----------  ---------  ---------
+build     running   running   2203      2103        -          b623f17a
+proxy     running   running   2204      2104        -          f92863bc

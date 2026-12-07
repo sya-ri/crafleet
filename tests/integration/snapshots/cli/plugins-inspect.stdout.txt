@@ -1,0 +1,4 @@
+Plugin: Example
+Version: 1.0
+Descriptor: Bukkit/Spigot
+Required plugins: none

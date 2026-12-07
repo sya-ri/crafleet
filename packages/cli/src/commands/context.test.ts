@@ -315,13 +315,13 @@ describe("safe structured presentation", () => {
                 });
                 expect(errors).toBe("");
             } else if (name === "status") {
-                expect(output).toContain("Status for 2 servers.");
+                expect(output).toContain("Status for 2 servers (2 stopped).");
                 expect(output.match(/^PROJECT\s+/gm)).toHaveLength(1);
                 expect(output.indexOf("alpha")).toBeLessThan(
                     output.indexOf("beta"),
                 );
-                expect(output.match(/alpha: runner/g)).toHaveLength(1);
-                expect(output.match(/beta: runner/g)).toHaveLength(1);
+                expect(output.match(/^alpha\s+stopped/gm)).toHaveLength(1);
+                expect(output.match(/^beta\s+stopped/gm)).toHaveLength(1);
             } else {
                 expect(output.match(/alpha: stopped/g)).toHaveLength(1);
                 expect(output.match(/beta: stopped/g)).toHaveLength(1);
@@ -350,8 +350,10 @@ describe("safe structured presentation", () => {
             }),
         );
         await program.parseAsync(["status"], { from: "user" });
-        expect(output).toContain("Partial results:\nStatus for 1 server.");
-        expect(output.match(/ready: runner/g)).toHaveLength(1);
+        expect(output).toContain(
+            "Partial results:\n\nStatus for 1 server (1 stopped).",
+        );
+        expect(output.match(/^ready\s+stopped/gm)).toHaveLength(1);
         expect(errors).toContain("Error [TEST]");
         expect(errors).not.toContain("Finished with errors");
         expect(errors).not.toContain("status: Completed");
@@ -454,8 +456,10 @@ describe("safe structured presentation", () => {
                 context.abort.abort();
             });
             await program.parseAsync(["status"], { from: "user" });
-            expect(output).toContain("Partial results:\nStatus for 1 server.");
-            expect(output.match(/alpha: runner/g)).toHaveLength(1);
+            expect(output).toContain(
+                "Partial results:\n\nStatus for 1 server (1 stopped).",
+            );
+            expect(output.match(/^alpha\s+stopped/gm)).toHaveLength(1);
             expect(errors).toContain("status: Cancelled");
             expect(errors).not.toContain("status: Completed");
             expect(errors).not.toContain("Finished with errors");

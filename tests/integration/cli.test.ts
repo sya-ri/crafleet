@@ -262,6 +262,19 @@ function useRedirectedOutput(): void {
         });
 }
 
+async function expectHumanCliSnapshot(
+    name: string,
+    args: string[],
+): Promise<void> {
+    useRedirectedOutput();
+    const human = await command(args, project, false);
+    expect(human.code, human.output || human.errors).toBe(0);
+    expect(human.errors).toBe("");
+    await expect(human.output).toMatchFileSnapshot(
+        `./snapshots/cli/${name}.stdout.txt`,
+    );
+}
+
 describe("CLI output snapshots", () => {
     beforeEach(useRedirectedOutput);
 
@@ -808,16 +821,28 @@ describe("CLI usage and package-style project management", () => {
             intent: "stopped",
         });
     });
-    it("prints human-facing results by default and preserves explicit JSON", async () => {
+    it("matches CLI output snapshots for a stopped server and preserves JSON", async () => {
+        useRedirectedOutput();
         const status = await command(["status"], project, false);
         expect(status.code).toBe(0);
-        expect(status.output).toBe("Server: stopped\n");
-        expect(status.output).not.toContain("{");
+        expect(status.output).toMatch(
+            /^example\s+stopped\s+-\s+-\s+-\s+-\s+-$/mu,
+        );
+        expect(status.errors).toBe("");
+        await expect(status.output).toMatchFileSnapshot(
+            "./snapshots/cli/project-stopped-status.stdout.txt",
+        );
 
         const json = await command(["status"], project, true);
         expect(json.output).toBe(
             `${JSON.stringify({ ok: true, result: { status: "stopped", intent: null } })}\n`,
         );
+
+        await writeFile(path.join(project, "crafleet.yaml"), "name: [\n");
+        const brokenDeclaration = await command(["status"], project, false);
+        expect(brokenDeclaration.code).toBe(0);
+        expect(brokenDeclaration.errors).toBe("");
+        expect(brokenDeclaration.output).toMatch(/^server 日本語\s+stopped/mu);
 
         const target = path.join(root, "human-output");
         const initialized = await command(
@@ -1132,7 +1157,7 @@ describe("CLI artifact and pending contracts", () => {
         expect(pluginPicker.choosePluginSources).not.toHaveBeenCalled();
     });
 
-    it("preserves locked versions while adding provider display labels to update-check JSON", async () => {
+    it("preserves provider versions in JSON and matches server check CLI output snapshots", async () => {
         await result([
             "plugins",
             "add",
@@ -1361,15 +1386,26 @@ describe("CLI artifact and pending contracts", () => {
         expect(serverResult.output).toBe(
             `${JSON.stringify({ ok: true, result: serverExpected })}\n`,
         );
+        await expectHumanCliSnapshot("server-check", ["server", "check"]);
     });
 
-    it("inspects, adds, locks, updates, removes and discards without touching runtime JARs", async () => {
+    it("matches artifact CLI output snapshots while preserving runtime JARs", async () => {
         const plugin = path.join(root, "Example.jar");
         expect(await result(["plugins", "inspect", plugin])).toMatchObject({
             id: "Example",
             format: "bukkit",
         });
-        await result(["plugins", "add", `file:${plugin}`, "--offline"]);
+        await expectHumanCliSnapshot("plugins-inspect", [
+            "plugins",
+            "inspect",
+            plugin,
+        ]);
+        await expectHumanCliSnapshot("plugins-add", [
+            "plugins",
+            "add",
+            `file:${plugin}`,
+            "--offline",
+        ]);
         const before = await readState(project);
         expect(before.pending?.lock.plugins.Example?.version).toBe("1.0");
         await expect(
@@ -1387,7 +1423,18 @@ describe("CLI artifact and pending contracts", () => {
                 updates: [expect.objectContaining({ kind: "local" })],
             }),
         ]);
-        await result(["plugins", "update", "Example", "--offline"]);
+        await expectHumanCliSnapshot("plugins-check-local", [
+            "plugins",
+            "check",
+            "Example",
+            "--offline",
+        ]);
+        await expectHumanCliSnapshot("plugins-update", [
+            "plugins",
+            "update",
+            "Example",
+            "--offline",
+        ]);
         expect(
             (await readState(project)).pending?.lock.plugins.Example?.version,
         ).toBe("2.0");
@@ -1398,7 +1445,12 @@ describe("CLI artifact and pending contracts", () => {
             path.join(project, "runtime/plugins/Example/data.yml"),
             "count: 42\n",
         );
-        await result(["plugins", "remove", "Example", "--offline"]);
+        await expectHumanCliSnapshot("plugins-remove", [
+            "plugins",
+            "remove",
+            "Example",
+            "--offline",
+        ]);
         expect((await loadProject(project, home)).manifest.plugins).toEqual({});
         expect(
             await readFile(
@@ -1410,7 +1462,11 @@ describe("CLI artifact and pending contracts", () => {
             path.join(project, "crafleet-lock.yaml"),
             "utf8",
         );
-        await result(["deploy", "discard", "--yes"]);
+        await expectHumanCliSnapshot("deploy-discard", [
+            "deploy",
+            "discard",
+            "--yes",
+        ]);
         expect((await readState(project)).pending).toBeUndefined();
         expect(
             await readFile(path.join(project, "crafleet-lock.yaml"), "utf8"),
@@ -1571,8 +1627,16 @@ describe("CLI configuration, backup and maintenance", () => {
                 expect.objectContaining({ relative: "server.properties" }),
             ]),
         );
-        await result(["files", "capture", "--initial"]);
-        await result(["files", "track", "server.properties"]);
+        await expectHumanCliSnapshot("files-capture-initial", [
+            "files",
+            "capture",
+            "--initial",
+        ]);
+        await expectHumanCliSnapshot("files-track", [
+            "files",
+            "track",
+            "server.properties",
+        ]);
         await writeFile(runtime, "motd=runtime\n");
         expect(await result(["files", "diff"])).toEqual([
             expect.objectContaining({ runtimeChanged: true }),
@@ -1609,7 +1673,7 @@ describe("CLI configuration, backup and maintenance", () => {
                 ])
             ).reply.error?.code,
         ).toBe("CONFIRMATION_REQUIRED");
-        await result([
+        await expectHumanCliSnapshot("files-resolve", [
             "files",
             "resolve",
             "server.properties",
@@ -1621,7 +1685,12 @@ describe("CLI configuration, backup and maintenance", () => {
             (await command(["files", "untrack", "server.properties"])).reply
                 .error?.code,
         ).toBe("CONFIRMATION_REQUIRED");
-        await result(["files", "untrack", "server.properties", "--yes"]);
+        await expectHumanCliSnapshot("files-untrack", [
+            "files",
+            "untrack",
+            "server.properties",
+            "--yes",
+        ]);
         expect(await readFile(runtime, "utf8")).toContain("another");
         expect(await result(["files", "list"])).toEqual([]);
     });
@@ -2161,9 +2230,9 @@ describe("CLI routing to backup and lifecycle ports", () => {
             .mockResolvedValue({ path: "unused-restic", version: "test" });
         return { metadata, prepare };
     }
-    it("matches backup list CLI output snapshots", async () => {
+    it("matches backup inventory and maintenance CLI output snapshots", async () => {
         useRedirectedOutput();
-        await configured();
+        const { metadata } = await configured();
         vi.spyOn(NodeBackupService.prototype, "list").mockResolvedValue([
             {
                 id: "a".repeat(64),
@@ -2208,6 +2277,62 @@ describe("CLI routing to backup and lifecycle ports", () => {
         await expect(check.output).toMatchFileSnapshot(
             "./snapshots/cli/backup-check-repository-only.stdout.txt",
         );
+
+        const saved = {
+            ...metadata,
+            projectId: "example",
+            createdAt: "2026-02-01T10:00:00Z",
+        };
+        vi.spyOn(NodeBackupService.prototype, "show").mockResolvedValue(saved);
+        vi.spyOn(NodeBackupService.prototype, "diff").mockResolvedValue([
+            { path: "runtime/data.bin", modifier: "M" },
+            { message_type: "statistics" },
+        ]);
+        vi.spyOn(NodeBackupService.prototype, "prune").mockResolvedValue({
+            applied: false,
+            plan: [
+                {
+                    remove: [
+                        {
+                            short_id: "aaaaaaaa",
+                            time: saved.createdAt,
+                            reasons: ["weekly"],
+                        },
+                    ],
+                },
+            ],
+        });
+        await expectHumanCliSnapshot("backup-show", [
+            "backup",
+            "show",
+            "aaaaaaaa",
+        ]);
+        await expectHumanCliSnapshot("backup-diff", [
+            "backup",
+            "diff",
+            "aaaaaaaa",
+            "bbbbbbbb",
+        ]);
+        await expectHumanCliSnapshot("backup-prune-preview", [
+            "backup",
+            "prune",
+        ]);
+        vi.spyOn(NodeBackupService.prototype, "planRestore").mockResolvedValue({
+            snapshotId: "aaaaaaaa",
+            target: "<restore-directory>",
+            metadata: saved,
+            dataBytes: 2048,
+            archiveBytes: 1024,
+            requiredBytes: 3072,
+        });
+        await expectHumanCliSnapshot("backup-restore-preview", [
+            "backup",
+            "restore",
+            "aaaaaaaa",
+            "--to",
+            "restore",
+            "--dry-run",
+        ]);
     });
 
     it("routes explicit snapshot IDs, offline, read-data and restore destinations to the backup port", async () => {
@@ -2352,10 +2477,25 @@ describe("CLI routing to backup and lifecycle ports", () => {
             signal: expect.any(AbortSignal),
         });
     });
-    it("creates a cold snapshot of a stopped project without starting it", async () => {
+    it("previews cold backup CLI output snapshots and keeps the project stopped", async () => {
         const { metadata } = await configured();
         vi.spyOn(NodeBackupService.prototype, "preflight").mockResolvedValue({
             roots: [],
+            files: [],
+            bytes: 0,
+            stagingBytes: 0,
+            databaseIds: [],
+            warnings: [],
+        });
+        vi.spyOn(NodeBackupService.prototype, "plan").mockResolvedValue({
+            roots: [
+                {
+                    id: "runtime",
+                    path: "<project>/runtime",
+                    external: false,
+                    kind: "directory",
+                },
+            ],
             files: [],
             bytes: 0,
             stagingBytes: 0,
@@ -2383,7 +2523,12 @@ describe("CLI routing to backup and lifecycle ports", () => {
             { signal: expect.any(AbortSignal) },
         );
         expect(start).not.toHaveBeenCalled();
-        await result(["backup", "create", "--dry-run"]);
+        await expectHumanCliSnapshot("backup-plan", ["backup", "plan"]);
+        await expectHumanCliSnapshot("backup-create-preview", [
+            "backup",
+            "create",
+            "--dry-run",
+        ]);
         expect(create).toHaveBeenCalledTimes(1);
     });
     it("registers a password file reference without reading it into CLI output", async () => {
