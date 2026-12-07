@@ -1,0 +1,2 @@
+Console preview; no terminal was attached.
+Server: stopped

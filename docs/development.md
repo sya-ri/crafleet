@@ -23,6 +23,19 @@ Use the pinned project toolchain from [CONTRIBUTING.md](../CONTRIBUTING.md). The
 
 Integration tests use temporary files, HTTP servers, and subprocesses. Fault injection supplements real server/database tests. Coverage includes unimported production code: core needs 95% lines/90% branches; overall needs 90% lines/85% branches.
 
+## CLI output snapshots
+
+[CLI snapshots](../tests/integration/snapshots/cli) cover help for every registered command, including the shell completion entry point. They also cover displayed results for workspace inventories, two workspaces with active servers, deployment and lifecycle previews, managed files, addons, backup history and repository checks, and command errors. Fixtures use fixed PIDs and backup data. The workspace inventory stores project paths relative to the fixture root, and the tool preview and addon catalog use placeholders for the home directory and release version.
+
+Run the first command to compare against the saved files. Use `--update` after an intentional output change.
+
+```sh
+pnpm exec vitest run -t "CLI output snapshots"
+pnpm exec vitest run -t "CLI output snapshots" --update
+```
+
+Review the file diffs before committing the updated expectations.
+
 ## Configuration benchmarks
 
 `pnpm bench:config` measures validation, secret injection, and tokenization with generated 12,000-entry YAML files, including the phase ordering used when applying multiple files. Fixtures contain no server data. These measure in-memory configuration work, not disk I/O, backups, or Java startup; normal tests have no timing thresholds.

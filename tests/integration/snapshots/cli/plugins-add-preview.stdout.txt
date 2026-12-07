@@ -1,0 +1,2 @@
+Plan: add 1 plugin source to example.
+No declaration, lock, cache, pending installation, or running JAR was changed.

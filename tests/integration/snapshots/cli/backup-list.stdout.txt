@@ -1,0 +1,7 @@
+2 backup snapshots:
+SNAPSHOT                                                    CREATED
+----------------------------------------------------------  --------------------
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  2026-02-01T10:00:00Z
+aaaaaa
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  2026-02-02T10:00:00Z
+bbbbbb

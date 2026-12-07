@@ -53,10 +53,10 @@ let output: string;
 let errors: string;
 const entryUrl = pathToFileURL(path.resolve("packages/cli/dist/cli.mjs")).href;
 const originalExitCode = process.exitCode;
-const originalStdoutTTY = Object.getOwnPropertyDescriptor(
-    process.stdout,
-    "isTTY",
-);
+const outputTTY = [process.stdout, process.stderr].map((stream) => ({
+    stream,
+    descriptor: Object.getOwnPropertyDescriptor(stream, "isTTY"),
+}));
 
 beforeEach(async () => {
     root = await mkdtemp(path.join(temporaryParent, "crafleet-cli-"));
@@ -94,9 +94,10 @@ beforeEach(async () => {
 });
 afterEach(async () => {
     process.exitCode = originalExitCode;
-    if (originalStdoutTTY)
-        Object.defineProperty(process.stdout, "isTTY", originalStdoutTTY);
-    else Reflect.deleteProperty(process.stdout, "isTTY");
+    for (const { stream, descriptor } of outputTTY) {
+        if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);
+        else Reflect.deleteProperty(stream, "isTTY");
+    }
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
     if (
@@ -253,6 +254,35 @@ async function result(args: string[], cwd = project): Promise<unknown> {
     return execution.reply.result;
 }
 
+function useRedirectedOutput(): void {
+    for (const { stream } of outputTTY)
+        Object.defineProperty(stream, "isTTY", {
+            configurable: true,
+            value: false,
+        });
+}
+
+describe("CLI output snapshots", () => {
+    beforeEach(useRedirectedOutput);
+
+    it("separates human errors from JSON errors", async () => {
+        const args = ["backup", "list", "--latest", "0"];
+        const human = await command(args, project, false);
+        expect(human.code).toBe(2);
+        expect(human.output).toBe("");
+        await expect(human.errors).toMatchFileSnapshot(
+            "./snapshots/cli/backup-list-invalid-count.stderr.txt",
+        );
+
+        const json = await command(args);
+        expect(json.code).toBe(2);
+        expect(json.errors).toBe("");
+        await expect(json.output).toMatchFileSnapshot(
+            "./snapshots/cli/backup-list-invalid-count.stdout.jsonl",
+        );
+    });
+});
+
 async function withInteractiveTerminal<T>(
     operation: () => Promise<T>,
 ): Promise<T> {
@@ -288,7 +318,8 @@ interface WorkspaceProjectSpec {
 }
 
 describe("addons CLI", () => {
-    it("lists the local catalog outside projects and explains support", async () => {
+    it("lists the local catalog and matches addons CLI output snapshots", async () => {
+        useRedirectedOutput();
         const network = vi.spyOn(globalThis, "fetch");
         expect(await result(["addons"], root)).toMatchObject({
             name: "console",
@@ -300,7 +331,15 @@ describe("addons CLI", () => {
         expect(network).not.toHaveBeenCalled();
         const human = await command(["addons", "info", "console"], root, false);
         expect(human.output).toContain("1.8.8");
+        expect(human.code).toBe(0);
+        expect(human.errors).toBe("");
         expect(human.output).toContain("crafleet addons add console");
+        await expect(
+            human.output.replace(
+                `Available with this CLI: ${CRAFLEET_VERSION}`,
+                "Available with this CLI: <version>",
+            ),
+        ).toMatchFileSnapshot("./snapshots/cli/addons-info.stdout.txt");
     });
     it("validates names and required arguments and returns target outcomes in JSON", async () => {
         for (const args of [
@@ -1415,23 +1454,37 @@ describe("CLI artifact and pending contracts", () => {
             ["start"],
             ["supervise"],
             ["restart"],
+            ["stop"],
             ["run"],
-            ["supervise"],
             ["deploy", "apply"],
             ["deploy", "discard"],
             ["recover"],
         ].map((args) => ({ args })),
-    )("provides a nonmutating preview for $args", async ({ args }) => {
-        const manifest = await readFile(
-            path.join(project, "crafleet.yaml"),
-            "utf8",
-        );
-        await result([...args, "--dry-run"]);
-        expect(
-            await readFile(path.join(project, "crafleet.yaml"), "utf8"),
-        ).toBe(manifest);
-        await expect(stat(home)).rejects.toMatchObject({ code: "ENOENT" });
-    });
+    )(
+        "matches nonmutating preview CLI output snapshots for $args",
+        async ({ args }) => {
+            useRedirectedOutput();
+            const manifest = await readFile(
+                path.join(project, "crafleet.yaml"),
+                "utf8",
+            );
+            const preview = await command(
+                [...args, "--dry-run"],
+                project,
+                false,
+            );
+            expect(preview.code).toBe(0);
+            expect(preview.errors).toBe("");
+            const name = args.slice(0, 2).join("-");
+            await expect(preview.output).toMatchFileSnapshot(
+                `./snapshots/cli/${name}-preview.stdout.txt`,
+            );
+            expect(
+                await readFile(path.join(project, "crafleet.yaml"), "utf8"),
+            ).toBe(manifest);
+            await expect(stat(home)).rejects.toMatchObject({ code: "ENOENT" });
+        },
+    );
     it("previews a prepared Paper installation without starting Java and stops idempotently", async () => {
         await result(["install", "--offline"]);
         // Java probing is exercised elsewhere; this CLI test never launches Java.
@@ -1509,7 +1562,8 @@ describe("CLI configuration, backup and maintenance", () => {
         expect(await result(["files", "list", "--candidates"])).toEqual([]);
     });
 
-    it("tracks runtime config, captures edits, detects conflicts and resolves explicitly", async () => {
+    it("tracks and captures edits, compares managed-file CLI output snapshots, and resolves conflicts", async () => {
+        useRedirectedOutput();
         const runtime = path.join(project, "runtime/server.properties");
         await writeFile(runtime, "motd=initial\n");
         expect(await result(["files", "list", "--candidates"])).toEqual(
@@ -1523,6 +1577,14 @@ describe("CLI configuration, backup and maintenance", () => {
         expect(await result(["files", "diff"])).toEqual([
             expect.objectContaining({ runtimeChanged: true }),
         ]);
+        for (const action of ["list", "diff"]) {
+            const human = await command(["files", action], project, false);
+            expect(human.code).toBe(0);
+            expect(human.errors).toBe("");
+            await expect(human.output).toMatchFileSnapshot(
+                `./snapshots/cli/files-${action}.stdout.txt`,
+            );
+        }
         await result(["files", "capture"]);
         expect(
             await readFile(
@@ -1653,7 +1715,8 @@ describe("CLI configuration, backup and maintenance", () => {
     ] as const)("fails safely for %j", async (args, code) => {
         expect((await command([...args])).reply.error?.code).toBe(code);
     });
-    it("reads logs and previews commands and tool preparation without launching processes", async () => {
+    it("reads logs and matches console, tools and cache CLI output snapshots", async () => {
+        useRedirectedOutput();
         expect(await result(["logs"])).toBe("");
         expect(await result(["console", "--dry-run"])).toEqual({
             status: "stopped",
@@ -1661,9 +1724,24 @@ describe("CLI configuration, backup and maintenance", () => {
         expect(await result(["command", "say hello", "--dry-run"])).toEqual({
             sent: false,
         });
-        expect(
-            await result(["tools", "prepare", "restic", "--dry-run"]),
-        ).toMatchObject({ tool: "restic", action: "prepare" });
+        const tools = await command([
+            "tools",
+            "prepare",
+            "restic",
+            "--dry-run",
+        ]);
+        expect(tools.code).toBe(0);
+        expect(tools.errors).toBe("");
+        expect(tools.reply.result).toMatchObject({
+            tool: "restic",
+            action: "prepare",
+            home,
+        });
+        await expect(
+            tools.output.replace(JSON.stringify(home), '"<crafleet-home>"'),
+        ).toMatchFileSnapshot(
+            "./snapshots/cli/tools-prepare-preview.stdout.jsonl",
+        );
         expect(await result(["cache", "info"])).toMatchObject({
             bytes: 0,
             entries: [],
@@ -1675,6 +1753,24 @@ describe("CLI configuration, backup and maintenance", () => {
             applied: false,
             candidates: [],
         });
+        await mkdir(path.join(project, ".crafleet"), { recursive: true });
+        await writeFile(
+            path.join(project, ".crafleet/server.log"),
+            "[12:00:00 INFO]: Server ready.\n[12:00:01 INFO]: Player joined.\n",
+        );
+        for (const [name, args] of [
+            ["logs", ["logs"]],
+            ["console-preview", ["console", "--dry-run"]],
+            ["command-preview", ["command", "say hello", "--dry-run"]],
+            ["cache-prune-preview", ["cache", "prune"]],
+        ] as const) {
+            const human = await command([...args], project, false);
+            expect(human.code).toBe(0);
+            expect(human.errors).toBe("");
+            await expect(human.output).toMatchFileSnapshot(
+                `./snapshots/cli/${name}.stdout.txt`,
+            );
+        }
         expect(
             (await command(["cache", "prune", "--apply"])).reply.error?.code,
         ).toBe("CONFIRMATION_REQUIRED");
@@ -2065,6 +2161,55 @@ describe("CLI routing to backup and lifecycle ports", () => {
             .mockResolvedValue({ path: "unused-restic", version: "test" });
         return { metadata, prepare };
     }
+    it("matches backup list CLI output snapshots", async () => {
+        useRedirectedOutput();
+        await configured();
+        vi.spyOn(NodeBackupService.prototype, "list").mockResolvedValue([
+            {
+                id: "a".repeat(64),
+                shortId: "aaaaaaaa",
+                time: "2026-02-01T10:00:00Z",
+                tags: ["crafleet", "crafleet-project:example"],
+                hostname: "fixture-host",
+            },
+            {
+                id: "b".repeat(64),
+                shortId: "bbbbbbbb",
+                time: "2026-02-02T10:00:00Z",
+                tags: ["crafleet", "crafleet-project:example"],
+            },
+        ]);
+
+        const human = await command(["backup", "list"], project, false);
+        expect(human.code).toBe(0);
+        expect(human.errors).toBe("");
+        await expect(human.output).toMatchFileSnapshot(
+            "./snapshots/cli/backup-list.stdout.txt",
+        );
+
+        const json = await command(["backup", "list"]);
+        expect(json.code).toBe(0);
+        expect(json.errors).toBe("");
+        await expect(json.output).toMatchFileSnapshot(
+            "./snapshots/cli/backup-list.stdout.jsonl",
+        );
+
+        vi.spyOn(NodeBackupService.prototype, "check").mockResolvedValue({
+            checked: true,
+            repositoryOnly: true,
+        });
+        const check = await command(
+            ["backup", "check", "--repository-only"],
+            project,
+            false,
+        );
+        expect(check.code).toBe(0);
+        expect(check.errors).toBe("");
+        await expect(check.output).toMatchFileSnapshot(
+            "./snapshots/cli/backup-check-repository-only.stdout.txt",
+        );
+    });
+
     it("routes explicit snapshot IDs, offline, read-data and restore destinations to the backup port", async () => {
         const { metadata, prepare } = await configured();
         const list = vi

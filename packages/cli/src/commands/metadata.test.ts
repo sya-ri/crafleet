@@ -41,6 +41,26 @@ async function execute(args: string[]) {
 
 describe("machine-readable command contracts", () => {
     const tree = commands(createCli(entry).program);
+    it("matches CLI output snapshots for the complete command help tree", async () => {
+        const sections: string[] = [];
+        for (const command of tree) {
+            const path = commandPath(command);
+            const words = path ? path.split(" ") : [];
+            const invocation = ["crafleet", ...words, "--help"].join(" ");
+            const { reply, code } = await execute([
+                ...words,
+                "--help",
+                "--json",
+            ]);
+            expect(code, invocation).toBe(0);
+            expect(reply.help, invocation).toBeTypeOf("string");
+            sections.push(`$ ${invocation}\n${reply.help}\n`);
+        }
+        await expect(sections.join("\n")).toMatchFileSnapshot(
+            "../../../../tests/integration/snapshots/cli/commands-help.txt",
+        );
+    });
+
     it("has no stale policies and refuses to register an unclassified operation", () => {
         const paths = tree.map(commandPath);
         expect(

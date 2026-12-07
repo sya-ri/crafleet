@@ -1,0 +1,1 @@
+Cache prune preview: 0 unreferenced entries; 0 retained.

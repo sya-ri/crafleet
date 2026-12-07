@@ -1,0 +1,2 @@
+Supervision preview for example: runtime intent not recorded. Automatic starts
+use only active, offline artifacts.
