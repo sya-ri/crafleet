@@ -1,4 +1,5 @@
 2 plugin updates available across 2 projects.
+
 PLUGIN      LATEST    PROJECTS
 ----------  --------  -----------
 One         2.0       alpha, beta

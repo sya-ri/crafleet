@@ -1,6 +1,8 @@
 Status for 2 servers (1 running, 1
 stopped).
+
 alpha
+
 FIELD       VALUE
 ----------  --------
 STATUS      running
@@ -11,6 +13,7 @@ LAST EXIT   -
 ACTIVE ID   a13f924b
 
 beta
+
 FIELD       VALUE
 ----------  -------
 STATUS      stopped

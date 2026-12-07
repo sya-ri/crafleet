@@ -164,7 +164,7 @@ export class CommandContext {
         this.progress?.pause();
         try {
             if (partial)
-                printResult("Partial results:", false, this.presentation);
+                printResult("Partial results:\n", false, this.presentation);
             printResult(
                 result,
                 false,

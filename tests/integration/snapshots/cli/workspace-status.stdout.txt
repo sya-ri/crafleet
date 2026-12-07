@@ -1,4 +1,5 @@
 Status for 2 servers (2 stopped).
+
 PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID
 --------  --------  --------  --------  ----------  ---------  ---------
 alpha     stopped   -         -         -           -          -

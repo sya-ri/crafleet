@@ -52,7 +52,7 @@ Run `plugins add` without sources for the interactive Modrinth browser. Space se
 
 | Command | Effect |
 | --- | --- |
-| `status` | Show actual process state and persisted intent in a table. Workspace output includes counts by state and short installation IDs. Narrow terminals show a field table for each project. |
+| `status` | Show state counts and one row per server in a table, including for a single project. Narrow terminals use one field table per project. JSON includes full installation IDs. |
 | `start`, `restart`, `stop` | Start, gracefully restart, or stop and verify Java's exit. |
 | `run` | Start and follow logs; Ctrl-C requests shutdown. |
 | `console` | Show recent logs and accept commands; Ctrl-C detaches. |

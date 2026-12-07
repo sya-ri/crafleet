@@ -120,14 +120,11 @@ CONSOLE_DETACH_RESULT = [
     "Detached from the server console; the server was not stopped.",
 ]
 STATUS_RESULT = [
-    "FIELD       VALUE",
-    "----------  ------------------------------------",
-    "STATUS      running",
-    "INTENT      running",
-    "JAVA PID    2968",
-    "RUNNER PID  5360",
-    "LAST EXIT   -",
-    f"ACTIVE ID   {INSTALLATION_ID}",
+    "Status for 1 server (1 running).",
+    "",
+    "PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID",
+    "--------  --------  --------  --------  ----------  ---------  ---------",
+    f"survival  running   running   2968      5360        -          {INSTALLATION_ID[:8]}",
 ]
 BACKUP_COMMAND = (
     "crafleet -C survival backup setup --path /backup "
@@ -140,7 +137,9 @@ BACKUP_RESULT = [
 ]
 CHECK_RESULT = [
     "1 update available.",
+    "",
     "Project: survival",
+    "",
     "NAME       LOCKED          LATEST          STATUS",
     "---------  --------------  --------------  ----------------",
     "LuckPerms  v5.5.53-bukkit  v5.5.71-bukkit  update available",
@@ -154,6 +153,7 @@ UPDATE_RESULT = [
 ]
 LIST_PENDING_RESULT = [
     "Project: survival",
+    "",
     "NAME       SOURCE    ACTIVE          PENDING         LOCKED",
     "---------  --------  --------------  --------------  --------------",
     "LuckPerms  modrinth  v5.5.53-bukkit  v5.5.71-bukkit  v5.5.71-bukkit",
@@ -168,6 +168,7 @@ RESTART_RESULT = [
 ]
 LIST_FINAL_RESULT = [
     "Project: survival",
+    "",
     "NAME       SOURCE    ACTIVE          PENDING   LOCKED",
     "---------  --------  --------------  --------  --------------",
     "LuckPerms  modrinth  v5.5.71-bukkit  -         v5.5.71-bukkit",

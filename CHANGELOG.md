@@ -6,7 +6,8 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ### Changed
 
-- Show server status in tables. Workspace reports include state counts, process IDs, last exit, and short active installation IDs.
+- Show single-project and workspace status in the same table format, with state counts, process IDs, last exit, and short active installation IDs.
+- Separate result tables from summaries and notes with a blank line.
 - Group workspace plugin updates by the available artifact. Use `plugins check --by-project` to see the per-project checks.
 
 ## 0.5.8 - 2026-12-07

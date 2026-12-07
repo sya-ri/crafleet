@@ -1,4 +1,5 @@
 Validated 2 projects.
+
 PROJECT   RESULT    LOCK      ACTIVE    PENDING
 --------  --------  --------  --------  --------
 alpha     OK        missing   none      none

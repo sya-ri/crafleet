@@ -1,5 +1,7 @@
 Partial results:
+
 Status for 1 server (1 unknown).
+
 PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID
 --------  --------  --------  --------  ----------  ---------  ---------
 alpha     unknown   running   -         -           -          -

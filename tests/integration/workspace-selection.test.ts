@@ -253,26 +253,38 @@ describe("workspace command selection", () => {
                 `./snapshots/cli/workspace-${name}-status.stdout.jsonl`,
             );
         }
-        const detail = await execute(
-            ["status"],
-            false,
-            path.join(root, "servers", "alpha"),
-        );
+        const alpha = path.join(root, "servers", "alpha");
+        const detail = await execute(["status"], false, alpha);
         expect(detail.code).toBe(0);
         expect(detail.stderr).toBe("");
+        expect(await execute(["status", "--filter", "alpha"], false)).toEqual(
+            detail,
+        );
         await expect(detail.stdout).toMatchFileSnapshot(
             "./snapshots/cli/project-running-status.stdout.txt",
         );
 
-        const narrow = await execute(
-            ["status", "--set", "display.maxTableWidthColumns=40"],
-            false,
-        );
+        const narrowArgs = [
+            "status",
+            "--set",
+            "display.maxTableWidthColumns=40",
+        ];
+        const narrow = await execute(narrowArgs, false);
         expect(narrow.code).toBe(0);
         expect(narrow.stderr).toBe("");
         expect(narrow.stdout.match(/^FIELD\s+VALUE$/gm)).toHaveLength(2);
         await expect(narrow.stdout).toMatchFileSnapshot(
             "./snapshots/cli/workspace-narrow-status.stdout.txt",
+        );
+        const narrowDetail = await execute(narrowArgs, false, alpha);
+        expect(narrowDetail.code).toBe(0);
+        expect(narrowDetail.stderr).toBe("");
+        expect(narrowDetail.stdout.match(/^FIELD\s+VALUE$/gm)).toHaveLength(1);
+        expect(
+            await execute([...narrowArgs, "--filter", "alpha"], false),
+        ).toEqual(narrowDetail);
+        await expect(narrowDetail.stdout).toMatchFileSnapshot(
+            "./snapshots/cli/project-narrow-status.stdout.txt",
         );
         expect(prompts.choose).not.toHaveBeenCalled();
     });

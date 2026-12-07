@@ -825,7 +825,9 @@ describe("CLI usage and package-style project management", () => {
         useRedirectedOutput();
         const status = await command(["status"], project, false);
         expect(status.code).toBe(0);
-        expect(status.output).toMatch(/^STATUS\s+stopped$/mu);
+        expect(status.output).toMatch(
+            /^example\s+stopped\s+-\s+-\s+-\s+-\s+-$/mu,
+        );
         expect(status.errors).toBe("");
         await expect(status.output).toMatchFileSnapshot(
             "./snapshots/cli/project-stopped-status.stdout.txt",
@@ -835,6 +837,12 @@ describe("CLI usage and package-style project management", () => {
         expect(json.output).toBe(
             `${JSON.stringify({ ok: true, result: { status: "stopped", intent: null } })}\n`,
         );
+
+        await writeFile(path.join(project, "crafleet.yaml"), "name: [\n");
+        const brokenDeclaration = await command(["status"], project, false);
+        expect(brokenDeclaration.code).toBe(0);
+        expect(brokenDeclaration.errors).toBe("");
+        expect(brokenDeclaration.output).toMatch(/^server 日本語\s+stopped/mu);
 
         const target = path.join(root, "human-output");
         const initialized = await command(

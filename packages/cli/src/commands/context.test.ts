@@ -351,7 +351,7 @@ describe("safe structured presentation", () => {
         );
         await program.parseAsync(["status"], { from: "user" });
         expect(output).toContain(
-            "Partial results:\nStatus for 1 server (1 stopped).",
+            "Partial results:\n\nStatus for 1 server (1 stopped).",
         );
         expect(output.match(/^ready\s+stopped/gm)).toHaveLength(1);
         expect(errors).toContain("Error [TEST]");
@@ -457,7 +457,7 @@ describe("safe structured presentation", () => {
             });
             await program.parseAsync(["status"], { from: "user" });
             expect(output).toContain(
-                "Partial results:\nStatus for 1 server (1 stopped).",
+                "Partial results:\n\nStatus for 1 server (1 stopped).",
             );
             expect(output.match(/^alpha\s+stopped/gm)).toHaveLength(1);
             expect(errors).toContain("status: Cancelled");

@@ -525,14 +525,14 @@ describe("human CLI result presentation", () => {
                 pid: 10,
                 clean: false,
             }),
-        ).toMatch(/^RUNNER PID\s+10$/mu);
+        ).toMatch(/^Server\s+running\s+-\s+-\s+10\s+unclean\s+active$/mu);
         expect(
             render("status", {
                 status: "running",
                 javaPid: 20,
                 clean: true,
             }),
-        ).toMatch(/^JAVA PID\s+20\nRUNNER PID\s+-$/mu);
+        ).toMatch(/^Server\s+running\s+-\s+20\s+-\s+clean\s+-$/mu);
         expect(
             render("stop", [
                 { project: "alpha", ok: true, result: { status: "stopped" } },

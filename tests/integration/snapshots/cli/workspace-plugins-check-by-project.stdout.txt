@@ -1,11 +1,14 @@
 4 updates available.
+
 Project: alpha
+
 NAME        LOCKED    LATEST    STATUS
 ----------  --------  --------  ----------------
 One         -         2.0       update available
 LongerName  -         2.0       update available
 
 Project: beta
+
 NAME        LOCKED    LATEST    STATUS
 ----------  --------  --------  ----------------
 One         -         2.0       update available

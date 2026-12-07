@@ -1,8 +1,5 @@
-FIELD       VALUE
-----------  -------
-STATUS      stopped
-INTENT      -
-JAVA PID    -
-RUNNER PID  -
-LAST EXIT   -
-ACTIVE ID   -
+Status for 1 server (1 stopped).
+
+PROJECT   STATUS    INTENT    JAVA PID  RUNNER PID  LAST EXIT  ACTIVE ID
+--------  --------  --------  --------  ----------  ---------  ---------
+example   stopped   -         -         -           -          -

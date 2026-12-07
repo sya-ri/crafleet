@@ -1,6 +1,9 @@
 No newer provider versions are available.
+
 Project: example
+
 NAME      LOCKED    LATEST    STATUS
 --------  --------  --------  ----------
 Example   1.0       -         local file
+
 Example: run crafleet plugins update -- Example to reimport changed bytes.

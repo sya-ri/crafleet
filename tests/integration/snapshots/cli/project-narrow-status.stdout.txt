@@ -1,0 +1,12 @@
+Status for 1 server (1 running).
+
+alpha
+
+FIELD       VALUE
+----------  --------
+STATUS      running
+INTENT      running
+JAVA PID    2201
+RUNNER PID  2101
+LAST EXIT   -
+ACTIVE ID   a13f924b
