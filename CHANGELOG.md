@@ -4,6 +4,8 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## Unreleased
 
+## 0.5.9 - 2026-12-07
+
 ### Changed
 
 - Show single-project and workspace status in the same table format, with state counts, process IDs, last exit, and short active installation IDs.
