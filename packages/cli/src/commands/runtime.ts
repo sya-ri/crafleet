@@ -587,13 +587,49 @@ export function registerRuntimeCommands(
             .option(
                 "--unlock",
                 "remove only locks whose recorded owner has exited",
+            )
+            .option(
+                "--keep-runtime",
+                "archive an interrupted settings-only deployment and retain runtime files",
             ),
         async (_, command) => {
             const batches = await context.batches(command, true);
-            const projectResults = [];
-            const groupResults = [];
             const globals = context.globals(command);
             const dryRun = globals.dryRun ?? false;
+            if (command.opts().keepRuntime) {
+                const [batch] = batches;
+                const project = batch?.projects[0];
+                if (
+                    batches.length !== 1 ||
+                    !project ||
+                    batch.group ||
+                    batch.projects.length !== 1 ||
+                    command.opts().unlock
+                )
+                    throw new CrafleetError(
+                        "KEEP_RUNTIME_UNSUPPORTED",
+                        "Select one standalone project and omit --unlock when keeping runtime.",
+                        2,
+                    );
+                if (!dryRun)
+                    await context.ask(
+                        command,
+                        "Keep runtime files, archive the interrupted live deployment, and discard its pending entry?",
+                    );
+                const deployment = await context.deployment(project);
+                return [
+                    {
+                        project: project.manifest.name,
+                        ...(await deployment.recover(
+                            dryRun,
+                            false,
+                            "keep-runtime",
+                        )),
+                    },
+                ];
+            }
+            const projectResults = [];
+            const groupResults = [];
             for (const batch of batches) {
                 const unitProjectResults = [];
                 try {
