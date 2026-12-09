@@ -1308,8 +1308,10 @@ USAGE
   crafleet recover [options]
 
 FLAGS
-  --unlock    remove only locks whose recorded owner has exited
-  -h, --help  display help for command
+  --unlock        remove only locks whose recorded owner has exited
+  --keep-runtime  archive an interrupted settings-only deployment and retain
+                  runtime files
+  -h, --help      display help for command
 
 GLOBAL FLAGS
   -C, --cwd <directory>  Project or workspace directory

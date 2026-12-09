@@ -55,7 +55,11 @@ import {
     writeJson,
 } from "./io.js";
 import { ensurePrivateDirectory } from "./private.js";
-import { hasRecoveryJournal, type ProjectContext } from "./projects.js";
+import {
+    hasRecoveryJournal,
+    type ProjectContext,
+    recoveryJournalPaths,
+} from "./projects.js";
 import { prepareManagementServerSecret } from "./secrets.js";
 import {
     type Installation,
@@ -834,13 +838,59 @@ export class NodeDeploymentManager {
             await this.checkpoint?.("live:applied");
             if (!retainJournal) await rm(this.journalFile);
         } catch {
+            if (
+                !retainJournal &&
+                !this.options.signal?.aborted &&
+                (await this.rollbackFailedLiveDeployment(journal))
+            )
+                throw new CrafleetError(
+                    "LIVE_DEPLOY_ROLLED_BACK",
+                    "Settings deployment failed and its changes were rolled back. Java and runtime intent were unchanged.",
+                    3,
+                    "Inspect crafleet files diff, then prepare the settings again before retrying.",
+                );
             throw new CrafleetError(
                 "DEPLOY_INTERRUPTED",
-                "Settings deployment interrupted; Java and runtime intent were not changed. Stop the server, then run crafleet recover.",
+                "Settings deployment interrupted; Java and runtime intent were not changed.",
                 4,
+                retainJournal
+                    ? "Stop the recovery group, then run crafleet recover."
+                    : "Stop the server and run crafleet recover to roll back, or review the settings and use crafleet recover --keep-runtime to retain them.",
             );
         }
     }
+
+    private async rollbackFailedLiveDeployment(
+        journal: DeployJournal,
+    ): Promise<boolean> {
+        if (!journal.live) return false;
+        try {
+            assertRuntimeAccess((await this.controller.status()).status, {
+                force: true,
+            });
+            const before = {
+                schemaVersion: 1,
+                active: journal.previous,
+                pending: journal.next,
+            };
+            if (
+                stableStringify(await readState(this.context.dir)) !==
+                stableStringify(before)
+            )
+                return false;
+            await this.probeJars(journal.next, journal.previous);
+            await this.config(journal.next).restore(
+                journal.next.config,
+                journal.live.paths,
+            );
+            await rm(this.journalFile);
+            return true;
+        } catch {
+            // Retain the journal if an external edit or an I/O failure makes rollback unsafe.
+            return false;
+        }
+    }
+
     async liveDeploymentResult(journal: DeployJournal | undefined) {
         return {
             ...(await this.plan()),
@@ -977,17 +1027,100 @@ export class NodeDeploymentManager {
             }
         });
     }
+    private async keepLiveRuntime(
+        journal: DeployJournal,
+        dryRun: boolean,
+    ): Promise<{ recovered: boolean; archivedJournal: string }> {
+        const { live, previous, next } = journal;
+        const project = this.context;
+        if (
+            !live ||
+            !previous ||
+            previous.manifest.backup?.group ||
+            next.manifest.backup?.group
+        )
+            throw new CrafleetError(
+                "KEEP_RUNTIME_UNSUPPORTED",
+                "Keeping runtime requires a standalone settings-only deployment journal.",
+                3,
+            );
+        const state = await readState(project.dir);
+        const before = { schemaVersion: 1, active: previous, pending: next };
+        const abandoned = { schemaVersion: 1 as const, active: previous };
+        const committed = { schemaVersion: 1, active: next };
+        const fingerprint = stableStringify(state);
+        const dropPending =
+            journal.phase === "applying" &&
+            fingerprint === stableStringify(before);
+        if (
+            !dropPending &&
+            fingerprint !== stableStringify(committed) &&
+            (journal.phase !== "applying" ||
+                fingerprint !== stableStringify(abandoned))
+        )
+            throw new CrafleetError(
+                "CONFIG_RECOVERY_REQUIRED",
+                "Installation metadata changed outside the live deployment; recovery requires review.",
+                4,
+            );
+        await this.probeJars(next, previous);
+        const archiveDir = await assertNoSymlinks(
+            project.dir,
+            ".crafleet/live-deploy",
+        );
+        const archivedJournal = await assertNoSymlinks(
+            archiveDir,
+            `${live.operationId}.abandoned-journal.json`,
+        );
+        if (await exists(archivedJournal))
+            throw new CrafleetError(
+                "JOURNAL_ARCHIVE_EXISTS",
+                "A journal archive already exists at the destination; nothing was replaced.",
+                4,
+            );
+        if (!dryRun) {
+            await ensurePrivateDirectory(archiveDir);
+            // Keep the journal until pending is discarded. A retry accepts the exact
+            // state with the pending entry already removed.
+            if (dropPending) await saveState(project.dir, abandoned);
+            await rename(this.journalFile, archivedJournal);
+        }
+        return { recovered: true, archivedJournal };
+    }
+
     async recover(
         dryRun = false,
         rollbackApplied = false,
-    ): Promise<{ recovered: boolean }> {
+        mode?: "keep-runtime",
+    ): Promise<{ recovered: boolean; archivedJournal?: string }> {
         return progressStep(
             progressScope(this.options.onProgress, this.context.manifest.name),
             "recover",
             "Recovering deployment",
             async () => {
                 const operation = async () => {
-                    assertStopped((await this.controller.status()).status);
+                    const { status } = await this.controller.status();
+                    if (mode !== "keep-runtime" || status !== "running")
+                        assertStopped(status);
+                    if (mode === "keep-runtime") {
+                        if (this.context.manifest.backup?.group)
+                            throw new CrafleetError(
+                                "KEEP_RUNTIME_UNSUPPORTED",
+                                "Keeping runtime is a standalone project operation.",
+                                3,
+                            );
+                        for (const file of recoveryJournalPaths(this.context)) {
+                            if (
+                                file !== this.journalFile &&
+                                (await exists(file))
+                            )
+                                throw new CrafleetError(
+                                    "RECOVERY_REQUIRED",
+                                    "Resolve the other interrupted operation before keeping runtime.",
+                                    4,
+                                );
+                        }
+                    }
                     await assertNoSymlinks(
                         this.context.dir,
                         ".crafleet/deploy.json",
@@ -1070,6 +1203,8 @@ export class NodeDeploymentManager {
                             4,
                         );
                     }
+                    if (mode === "keep-runtime")
+                        return this.keepLiveRuntime(raw, dryRun);
                     const next = raw.next;
                     const previous = raw.previous;
                     if (raw.live) {
