@@ -56,6 +56,25 @@ async function files(directory, optional = false) {
     return found.sort();
 }
 
+async function downloadDependency(label, locked) {
+    const request = (url) =>
+        fetch(url, { signal: AbortSignal.timeout(120000) });
+    const primary = await request(locked.url);
+    if (primary.ok) return Buffer.from(await primary.arrayBuffer());
+
+    await primary.body?.cancel();
+    if (!locked.mirror || (primary.status !== 429 && primary.status < 500))
+        throw new Error(`Could not download ${label}: ${primary.status}`);
+
+    const mirror = await request(locked.mirror);
+    if (mirror.ok) return Buffer.from(await mirror.arrayBuffer());
+
+    await mirror.body?.cancel();
+    throw new Error(
+        `Could not download ${label}: ${primary.status} (primary), ${mirror.status} (mirror)`,
+    );
+}
+
 async function prepareDependencies(project) {
     const cache = path.join(project.output, "cache");
     await mkdir(cache, { recursive: true });
@@ -70,14 +89,7 @@ async function prepareDependencies(project) {
         if (!bytes) {
             if (process.argv.includes("--offline"))
                 throw new Error(`Missing cached API: ${project.id}/${name}`);
-            const response = await fetch(locked.url, {
-                signal: AbortSignal.timeout(120000),
-            });
-            if (!response.ok)
-                throw new Error(
-                    `Could not download ${project.id}/${name}: ${response.status}`,
-                );
-            bytes = Buffer.from(await response.arrayBuffer());
+            bytes = await downloadDependency(`${project.id}/${name}`, locked);
         }
         if (bytes.length !== locked.size || sha256(bytes) !== locked.sha256)
             throw new Error(`API checksum mismatch: ${project.id}/${name}`);

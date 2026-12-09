@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
     cp,
     mkdir,
@@ -126,6 +127,48 @@ try {
             Buffer.from([0, 255, 13, 10]),
         );
     }
+    const api = "pinned fixture API";
+    const url = "https://primary.invalid/fixture.jar";
+    const mirror = "https://mirror.invalid/fixture.jar";
+    await write(
+        "addons/alpha/dependencies.lock.json",
+        JSON.stringify({
+            fixture: {
+                url,
+                mirror,
+                size: Buffer.byteLength(api),
+                sha256: createHash("sha256").update(api).digest("hex"),
+            },
+        }),
+    );
+    for (const body of ["pinned fixture XXX", api]) {
+        await write(
+            "rate-limited-build.mjs",
+            `import assert from "node:assert/strict";
+const primary = ${JSON.stringify(url)};
+const mirror = ${JSON.stringify(mirror)};
+const requested = [];
+globalThis.fetch = async (url) => {
+    requested.push(url);
+    if (url === primary) return new Response("rate limited", { status: 429 });
+    assert.equal(url, mirror);
+    return new Response(${JSON.stringify(body)});
+};
+await import("./addons/build.mjs");
+assert.deepEqual(requested, [primary, mirror]);
+`,
+        );
+        const output = run("rate-limited-build.mjs", [], body === api);
+        if (body !== api) assert.match(output, /API checksum mismatch/);
+    }
+    assert.equal(
+        await readFile(
+            path.join(workspace, "artifacts/alpha/cache/fixture.jar"),
+            "utf8",
+        ),
+        api,
+    );
+    run("addons/build.mjs", ["--offline"]);
     run("addons/test-servers.mjs", ["--prepare"]);
     for (const id of ["alpha", "beta"])
         assert.equal(
