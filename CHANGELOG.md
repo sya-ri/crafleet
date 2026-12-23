@@ -4,6 +4,14 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## Unreleased
 
+### Added
+
+- Add `recover --keep-runtime` to archive an interrupted standalone live deployment and discard its stale pending entry while preserving current runtime files.
+
+### Fixed
+
+- Roll back failed standalone live settings deployments automatically when the configuration and installation metadata can be restored safely.
+
 ## 0.5.9 - 2026-12-07
 
 ### Changed

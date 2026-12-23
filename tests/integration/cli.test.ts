@@ -171,6 +171,28 @@ it("explains live risks in help and preserves warnings on JSON success and error
     expect(untracked.reply.warnings).toBeUndefined();
 });
 
+it("accepts a live keep-runtime preview and rejects combining it with lock recovery", async () => {
+    vi.spyOn(NodeServerController.prototype, "status").mockResolvedValue({
+        status: "running",
+    });
+    const preview = await command(["recover", "--keep-runtime", "--dry-run"]);
+    expect(preview.reply).toMatchObject({
+        ok: true,
+        result: [{ project: "example", recovered: false }],
+    });
+    await mkdir(path.join(project, ".crafleet"), { recursive: true });
+    await writeFile(path.join(project, ".crafleet", "restore.json"), "{}");
+    const blocked = await command(["recover", "--keep-runtime", "--dry-run"]);
+    expect(blocked.reply.error?.code).toBe("RECOVERY_REQUIRED");
+    const rejected = await command([
+        "recover",
+        "--keep-runtime",
+        "--unlock",
+        "--dry-run",
+    ]);
+    expect(rejected.reply.error?.code).toBe("KEEP_RUNTIME_UNSUPPORTED");
+});
+
 it("keeps legacy JSON clean, migrates idempotently and directs old commands to files", async () => {
     const context = await loadProject(project, home);
     delete context.manifest.files;

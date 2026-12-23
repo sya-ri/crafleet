@@ -44,7 +44,7 @@ afterEach(async () => {
 
 const setting = "plugins/Game/config.yml";
 const second = "extra.properties";
-async function settingsFixture(secret = false) {
+async function settingsFixture(secret = false, standalone = false) {
     const fixture = await backupGroupFixture(true);
     if (secret)
         vi.stubEnv("CRAFLEET_LIVE_TEST_SECRET", "private-live-test-password");
@@ -53,6 +53,9 @@ async function settingsFixture(secret = false) {
             project.manifest.secrets = {
                 PASSWORD: { env: "CRAFLEET_LIVE_TEST_SECRET" },
             };
+        }
+        if (standalone) delete project.manifest.backup.group;
+        if (secret || standalone) {
             await writeYaml(
                 path.join(project.dir, "crafleet.yaml"),
                 project.manifest,
@@ -291,11 +294,13 @@ describe("settings-only live deployment", () => {
                 .spyOn(manager.controller, "status")
                 .mockResolvedValue({ status: "running" });
             await expect(manager.apply(false, true)).rejects.toMatchObject({
-                code: "DEPLOY_INTERRUPTED",
+                code:
+                    changed === "saved"
+                        ? "LIVE_DEPLOY_ROLLED_BACK"
+                        : "DEPLOY_INTERRUPTED",
             });
-            status.mockResolvedValue({ status: "stopped" });
             if (changed === "saved") {
-                await manager.recover();
+                expect((await manager.plan()).recoveryRequired).toBe(false);
                 expect(
                     await readFile(
                         path.join(project.dir, "files", setting),
@@ -303,6 +308,7 @@ describe("settings-only live deployment", () => {
                     ),
                 ).toBe("value: external\n");
             } else {
+                status.mockResolvedValue({ status: "stopped" });
                 await expect(manager.recover()).rejects.toMatchObject({
                     code: "CONFIG_RECOVERY_REQUIRED",
                 });
@@ -478,7 +484,7 @@ describe("settings-only live deployment", () => {
         "live:configuration",
         "live:applied",
     ])(
-        "recovers %s after stopping without restoring unrelated world data",
+        "recovers %s without restoring unrelated world data",
         async (checkpoint) => {
             const fixture = await settingsFixture();
             const project = fixture.projects[0];
@@ -497,32 +503,34 @@ describe("settings-only live deployment", () => {
                 async () => ({ status }),
             );
             const stop = vi.spyOn(manager.controller, "stop");
+            const committed = checkpoint === "live:applied";
             await expect(manager.apply(false, true)).rejects.toMatchObject({
-                code: "DEPLOY_INTERRUPTED",
+                code: committed
+                    ? "DEPLOY_INTERRUPTED"
+                    : "LIVE_DEPLOY_ROLLED_BACK",
             });
             await put(
                 project.dir,
                 "runtime/world/shared.bin",
                 Buffer.alloc(111, 0x84),
             );
-            await expect(manager.recover()).rejects.toMatchObject({
-                code: "NOT_STOPPED",
-            });
-            status = "stopped";
-            await manager.recover();
-            expect((await readState(project.dir)).active?.id).toBe(
-                checkpoint === "live:applied"
-                    ? before.pending?.id
-                    : before.active?.id,
-            );
+            if (committed) {
+                await expect(manager.recover()).rejects.toMatchObject({
+                    code: "NOT_STOPPED",
+                });
+                status = "stopped";
+                await manager.recover();
+                expect((await readState(project.dir)).active).toEqual(
+                    before.pending,
+                );
+            } else expect(await readState(project.dir)).toEqual(before);
+            expect((await manager.plan()).recoveryRequired).toBe(false);
             expect(
                 await readFile(
                     path.join(project.dir, "runtime", setting),
                     "utf8",
                 ),
-            ).toBe(
-                checkpoint === "live:applied" ? "value: new\n" : "value: old\n",
-            );
+            ).toBe(committed ? "value: new\n" : "value: old\n");
             expect(
                 await readFile(
                     path.join(project.dir, "runtime/world/shared.bin"),
@@ -564,6 +572,81 @@ describe("settings-only live deployment", () => {
         ).toBe("value: external\n");
     });
 
+    it.each([false, true])(
+        "keeps manually applied settings while running (pending already discarded: %s)",
+        async (discarded) => {
+            const fixture = await settingsFixture(true, true);
+            const project = fixture.projects[0];
+            const before = await readState(project.dir);
+            const manual =
+                "value: external\npassword: private-live-test-password\n";
+            const manager = new NodeDeploymentManager(
+                project,
+                fixture.store,
+                undefined,
+                undefined,
+                async (stage) => {
+                    if (stage === "live:file:extra.properties")
+                        await put(project.dir, `runtime/${setting}`, manual);
+                },
+            );
+            vi.spyOn(manager.controller, "status").mockResolvedValue({
+                status: "running",
+                activeId: required(before.active).id,
+            });
+            const stop = vi.spyOn(manager.controller, "stop");
+            const intent = path.join(
+                project.dir,
+                ".crafleet/runtime-intent.json",
+            );
+            const previousIntent = await readFile(intent, "utf8");
+            const observations = path.join(
+                project.dir,
+                ".crafleet/files-state.json",
+            );
+            const previousObservations = await readFile(observations, "utf8");
+            const journal = path.join(project.dir, ".crafleet/deploy.json");
+            await expect(manager.apply(false, true)).rejects.toMatchObject({
+                code: "DEPLOY_INTERRUPTED",
+            });
+            const preview = await manager.recover(true, false, "keep-runtime");
+            const archive = required(preview.archivedJournal);
+            const journalText = await readFile(journal, "utf8");
+            expect(journalText).not.toContain("private-live-test-password");
+            expect(await exists(archive)).toBe(false);
+            expect(await readState(project.dir)).toEqual(before);
+            const active = {
+                schemaVersion: 1 as const,
+                active: required(before.active),
+            };
+            if (discarded) await saveState(project.dir, active);
+            expect(await manager.recover(false, false, "keep-runtime")).toEqual(
+                preview,
+            );
+            expect(await readFile(archive, "utf8")).toBe(journalText);
+            expect(await exists(journal)).toBe(false);
+            expect(await readState(project.dir)).toEqual(active);
+            expect((await manager.plan()).recoveryRequired).toBe(false);
+            expect(
+                await readFile(
+                    path.join(project.dir, "runtime", setting),
+                    "utf8",
+                ),
+            ).toBe(manual);
+            expect(
+                await readFile(
+                    path.join(project.dir, "runtime", second),
+                    "utf8",
+                ),
+            ).toBe("value=new\n");
+            expect(await readFile(intent, "utf8")).toBe(previousIntent);
+            expect(await readFile(observations, "utf8")).toBe(
+                previousObservations,
+            );
+            expect(stop).not.toHaveBeenCalled();
+        },
+    );
+
     it("preflights all group members and rolls back an interrupted live group after manual shutdown", async () => {
         const fixture = await settingsFixture();
         const group = new NodeRecoveryGroup(fixture.batch, fixture.store);
@@ -604,6 +687,9 @@ describe("settings-only live deployment", () => {
         await expect(group.recover()).rejects.toMatchObject({
             code: "NOT_STOPPED",
         });
+        await expect(
+            required(group.managers[0]).recover(false, false, "keep-runtime"),
+        ).rejects.toMatchObject({ code: "KEEP_RUNTIME_UNSUPPORTED" });
         for (const project of fixture.projects)
             await put(
                 project.dir,

@@ -23,7 +23,7 @@ The exact tool versions, official download URLs, sizes, and SHA-256 hashes are i
 Each direct child directory of `addons/` is a project with:
 
 - `addon.json`: build targets, their Java `release`, and compile-time dependency names.
-- `dependencies.lock.json`: dependency URLs, sizes, and SHA-256 hashes.
+- `dependencies.lock.json`: dependency URLs, sizes, and SHA-256 hashes. An optional mirror is used when the primary returns HTTP 429 or a server error, with the same size and checksum checks.
 - `common/`: optional Java sources shared by the project's targets.
 - `<target>/`: target-specific Java sources.
 - `resources/<target>/`: optional files copied into that target's JAR. JSON/YAML descriptors replace `@VERSION@` with the CLI version and normalize line endings; other resources retain their bytes.

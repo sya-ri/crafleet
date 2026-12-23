@@ -25,7 +25,16 @@ The command writes files on disk; it does not confirm that Java has loaded them.
 
 The server may overwrite these files later. Text formats can contain plugin save data as well as settings, so review the pending changes before forcing them. Only files being changed are checked against runtime; unrelated world updates do not block the operation. Conflicts in selected files, changed saved inputs, unsafe paths, and interrupted operations still block deployment.
 
-Live deployment skips the full cold backup even when a repository is configured. It retains tokenized preimages of the changed settings at `.crafleet/live-deploy/<operation-id>.json`, reports that path, and leaves world/database data outside that archive. Keep this private recovery material with the project; it is not a restic snapshot. Interrupted deployment requires manual shutdown followed by `recover`; external edits to affected settings must be reconciled before recovery. Java and persisted runtime intent are unchanged on success or failure.
+Live deployment skips the full cold backup even when a repository is configured. It retains tokenized preimages of changed settings at `.crafleet/live-deploy/<operation-id>.json`. Keep these private files with the project. They contain settings only. A standalone live deployment that fails before committing tries to roll back its own writes. `LIVE_DEPLOY_ROLLED_BACK` means rollback succeeded and a new deployment can be prepared. Java and persisted runtime intent stay the same.
+
+If a standalone live deployment is still interrupted, stop the server and run `recover` to roll back. If you have reviewed the runtime files and want to keep them, including any settings applied manually, use:
+
+```sh
+crafleet recover --keep-runtime --dry-run
+crafleet recover --keep-runtime --yes
+```
+
+This can run with Java up. It archives the settings-only journal, discards its uncommitted pending installation, and leaves runtime files, saved files, and configuration observations as they are. Review `files diff` before preparing the next deployment. Apply any plugin-specific reload separately to activate manual edits.
 
 `deploy plan` distinguishes the deployed installation from the runner's launch identity and reports activation as unconfirmed after a live deployment. A manual reload cannot be verified by Crafleet. Complete recovery groups use the same settings-only path for every member when any member is running; all members are checked before writing. An interrupted live group is rolled back after shutdown unless the complete group had committed.
 

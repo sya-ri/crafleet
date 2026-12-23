@@ -1197,6 +1197,10 @@ function renderRecovery(result: unknown, dryRun: boolean): string {
         lines.push(
             `${text(row?.project ?? row?.group, "Recovery unit")}: ${actions.length ? `${dryRun ? "would recover" : "recovered"} ${actions.join(", ")}` : "no recovery needed"}.`,
         );
+        if (typeof row?.archivedJournal === "string")
+            lines.push(
+                `${dryRun ? "Would preserve" : "Preserved"} runtime files. Journal archive: ${row.archivedJournal}`,
+            );
     }
     if (!dryRun)
         lines.push(
