@@ -4,9 +4,6 @@ This guide takes a new server from an empty directory to a running process and b
 Run the commands on the machine that will host the server.
 For an existing installation, [import the stopped server](operations.md#import-a-stopped-server) to preserve the original.
 
-If you only want to learn how Crafleet tracks configuration, [try the offline exercise](first-project.md).
-It requires neither Java nor a server download.
-
 ## Check the host
 
 Use Linux, macOS or Windows with Node.js 24, 25 or 26.

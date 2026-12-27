@@ -50,7 +50,7 @@ Write for the reader's next decision:
 
 Keep each detailed explanation in one canonical location.
 Link new pages from the [documentation index](docs/README.md).
-Use the [offline exercise](docs/first-project.md) as a model for tutorials with observable results and the [deployment model](docs/deployments.md) for explanations of how the pieces fit together.
+Use [the first server walkthrough](docs/getting-started.md) as a model for steps with observable results and the [deployment model](docs/deployments.md) for explanations of how the pieces fit together.
 
 Edit root documents and [rebuild their tracked package mirrors](docs/development.md#distribution-assets).
 Preserve licenses, source attribution, lint directives and comments used as fixture data.

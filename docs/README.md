@@ -8,7 +8,6 @@ These guides follow the development branch. The [changelog](../CHANGELOG.md) ide
 
 | Starting point | What you will do |
 | --- | --- |
-| [Try Crafleet offline](first-project.md) | Save a sample file, edit the copy and see which side changed. |
 | [Create a Paper or Velocity project](getting-started.md) | Check the host, install a server, inspect the deployment, open the console and stop safely. |
 | [Import an existing server](operations.md#import-a-stopped-server) | Copy a stopped installation and check the new project before switching over. |
 

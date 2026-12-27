@@ -6,7 +6,6 @@ Crafleet remembers what it last saw on disk so it can merge the server's changes
 
 | Goal | Choose |
 | --- | --- |
-| Learn on a disposable project | [Capture a sample file offline](https://github.com/sya-ri/crafleet/blob/master/docs/first-project.md) |
 | Save changes made by the server | [Capture selected files](#select-and-capture-files) |
 | Send a saved edit to the server | [Review differences and prepare a deployment](#review-differences) |
 | Give each host its own settings | [Generate local files from examples](#local-configuration-from-examples) |
@@ -38,7 +37,9 @@ crafleet files diff
 ```
 
 Expect `files/plugins/Chat/config.yml` and an `unchanged` comparison. Inspect the saved copy for sensitive data before committing it.
-Capture leaves runtime alone. For later captures use `crafleet files capture plugins/Chat/config.yml`.
+For later captures use `crafleet files capture plugins/Chat/config.yml`.
+If you edit only the saved copy, `crafleet files diff` reports `base changed`.
+The copy in `runtime/` stays unchanged until you [deploy the edit](#review-differences).
 
 ### Choose the scope
 
