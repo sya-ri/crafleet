@@ -23,7 +23,9 @@ Run the CLI on the server host. Locate `crafleet.yaml` or `crafleet-workspace.ya
 | --- | --- |
 | Declarations, sources, files, secrets, or backup selection | [Project files](references/project-files.md) |
 | Choose commands and inspect outcomes | [Operations](references/operations.md) |
-| Consent, downtime, deployment, restore, pruning, or recovery | [Safety and recovery](references/safety-and-recovery.md) |
+| Consent or downtime | [Consent](references/safety-and-recovery.md#consent) and [deployment](references/safety-and-recovery.md#deployment-and-downtime) |
+| Interrupted operation or a stale lock | [Recovery](references/safety-and-recovery.md#interrupted-operations) |
+| Restore or prune | [Repository checks](references/safety-and-recovery.md#files-and-repositories) and [database recovery](references/safety-and-recovery.md#databases) |
 
 Use installed `--help --json` when versions differ. Inspect `status` and `validate`; use JSON results for automation and supported dry runs for previews. Interactive `doctor` may offer shell completion setup; `doctor --json` is read-only.
 

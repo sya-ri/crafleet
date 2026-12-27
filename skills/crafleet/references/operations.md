@@ -27,6 +27,9 @@ Resolve [EULA consent](safety-and-recovery.md#consent) before Paper initializati
 
 ## Prepare artifacts
 
+Before applying pending changes, read [deployment and downtime](safety-and-recovery.md#deployment-and-downtime).
+Use `deploy plan` to distinguish the current launch from files deployed while Java was running.
+
 | Command | Effect |
 | --- | --- |
 | `plugins`, `server` | Local declared/locked/pending/active inventory; `--latest` adds provider status. |
@@ -42,6 +45,8 @@ Use explicit sources for automation. Source-free `plugins add` opens an online, 
 ## Runtime and supervision
 
 `start` launches; `restart` gracefully stops then launches; both can apply pending. `--active` keeps the deployed installation. `run` follows logs and Ctrl-C requests a stop. `console` and `logs --follow` detach without stopping; console PageUp/mouse loads history and End returns live. `command <text>` sends one command.
+
+For multi-project recovery groups, use `start` for all members and `logs --follow` for one member. `run` requires a single project and a complete group.
 
 Run `supervise` for one project after an explicit start. It restarts active artifacts offline after 10 seconds, at most five starts in five minutes. Failed readiness, exhausted budget, unknown processes, unsafe locks, and journals block automatic progress. An explicit successful start/restart re-arms it. Missing intent never implicitly starts a project.
 
@@ -84,7 +89,9 @@ After inspecting restored state, `start --active` starts the restored installati
 
 ## Maintenance
 
-`backup prune` and `cache prune` preview; `--apply` deletes. `recover --dry-run` previews journal recovery; run `recover` within the authorized scope. `--unlock` is for ended operation owners, not process termination. File migration has its own resume/rollback command.
+For `RECOVERY_REQUIRED` or `BUSY`, identify the [interrupted operation](safety-and-recovery.md#interrupted-operations) before choosing a recovery command.
+
+`backup prune` and `cache prune` preview; `--apply` deletes. `recover --dry-run` previews journal recovery; run `recover` within the authorized scope. `--unlock` cleans up stale locks before continuing with recovery. It never stops Java. File migration has its own resume/rollback command.
 
 `completion <shell>` generates a script. `completion install [shell]` previews persistent setup and asks for confirmation; explicit noninteractive installation requires `--yes`. It preserves custom settings. `doctor --json`, `--dry-run`, `--yes`, CI, and non-TTY runs do not install completion. A passing check describes persistent setup, not the current shell's loaded state.
 
@@ -96,4 +103,4 @@ EOF processes accepted input then detaches. Ctrl-C, pipe failure, or the origina
 
 ## Official console addon
 
-`crafleet addons` and `addons info console` inspect the local catalog and state. `addons add console`, `addons update console`, and `addons remove console` prepare changes for the next start/restart without restarting automatically. Unsupported servers are skipped. `console --ask-addon` overrides this server's saved invitation dismissal once; it cannot be combined with `--yes`. See [the addon guide](../../../addons/console/README.md).
+`crafleet addons` and `addons info console` inspect the local catalog and state. `addons add console`, `addons update console`, and `addons remove console` prepare changes for the next start/restart without restarting automatically. Unsupported servers are skipped. `console --ask-addon` overrides this server's saved invitation dismissal once; it cannot be combined with `--yes`. See [the addon guide](https://github.com/sya-ri/crafleet/blob/master/addons/console/README.md).

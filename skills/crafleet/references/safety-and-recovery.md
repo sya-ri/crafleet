@@ -18,6 +18,11 @@ A failed operation after maintenance begins leaves Java stopped. After replaceme
 
 Explicit running `deploy apply --force` uses a separate settings-only path: active must exist, JARs/launch settings must be unchanged, and writes/deletions must be YAML, JSON, TOML or properties. Text may also contain plugin save data. It skips the cold backup even if configured, retains private tokenized setting preimages under `.crafleet/live-deploy/`, and preserves Java and runtime intent on success and failure. Report the archive path and unconfirmed runtime activation; recommend a restart for Paper, or a reload only when the component explicitly supports it. Never send a generic reload automatically.
 
+### Standalone live recovery
+
+Check the installed `recover --help --json` before proposing `--keep-runtime`.
+The option and automatic rollback are unavailable in 0.5.9.
+
 `LIVE_DEPLOY_ROLLED_BACK` means automatic rollback completed. For a standalone live deployment that still needs recovery, use `recover --keep-runtime --dry-run` after reviewing or manually applying the settings. The confirmed operation archives the interrupted journal and drops its uncommitted pending entry while preserving the current files. Review `files diff` afterward. To roll back an unresolved interruption, shut down and use ordinary `recover`. Recovery groups still require group recovery.
 
 ## Files and repositories
@@ -42,7 +47,13 @@ PostgreSQL restores and verifies staging before world replacement. It checks nam
 
 ## Interrupted operations
 
-For `RECOVERY_REQUIRED` or `BUSY`, inspect `doctor --json`, process state, and `recover --dry-run`. Execute the supported recovery within the user's authorization, then recheck validation, status, and relevant application health. `recover --unlock` clears only ended operation owners; it does not terminate Java.
+For `RECOVERY_REQUIRED` or `BUSY`, inspect `status` and `doctor --json`. Wait for active owners to finish.
+For a settings-only interruption, check [standalone live recovery](#standalone-live-recovery) before stopping Java or discarding pending changes.
+
+For ordinary recovery, verify Java is stopped before `recover --dry-run`. Select all members of a group from the workspace root for preview and execution.
+`recover --unlock` cleans up eligible stale locks and continues with ordinary recovery. Check that owners have exited and preview both effects with `recover --unlock --dry-run`. Never combine it with `--keep-runtime`.
+Execute only the authorized recovery, then recheck validation, status and relevant application health.
+For a restore, follow the [database-specific rules](#databases).
 
 Capture interruption uses `recover`. Migration interruption uses `files migrate --from config` to resume or `--rollback` to reverse. Do not delete journals, locks, or partially applied files. Changed identities or unexplained external edits require investigation before proceeding.
 
