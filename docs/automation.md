@@ -1,7 +1,8 @@
 # Automation contract
 
-Run scripts with `--json` and parse stdout separately from stderr, where Crafleet writes deprecation warnings.
-Tables, progress messages and completion suggestions vary with terminal width, settings and CLI version.
+Use `--json` and parse stdout separately from stderr, where Crafleet writes deprecation warnings.
+Keep stdin closed unless the command accepts a request stream.
+Human output varies with terminal width, settings and CLI version.
 
 | Invocation with `--json` | How to read the response |
 | --- | --- |
@@ -19,7 +20,8 @@ crafleet recover --help --json
 
 `--version` returns the installed version in `result.version`.
 To check for a particular feature, inspect that command's `--help --json` result.
-For example, a client offering `recover --keep-runtime` can look for `name: "keepRuntime"` in `result.options` and read the flag spelling from `flags`.
+For example, before offering `recover --keep-runtime`, find `name: "keepRuntime"` in `result.options` and read the flag spelling from `flags`.
+If it is missing, leave that action unavailable.
 
 Help includes a display string (`help`) and a structured `result` with the command, usage, description, arguments, options, subcommands (`commands`) and policy.
 The `result.policy` for `deploy apply` tells a client that the command can change several projects and needs complete groups.
@@ -47,9 +49,13 @@ Common flags work before or after subcommands. Place them before the `--` end-of
 
 ## Select the target
 
-Select a project directory with `-C`, match names or workspace paths with repeated `--filter` options, or select all members with `-r`.
+Use `-C` for one project directory, `--filter` for names or workspace paths, or `-r` for every workspace member.
 At a workspace root without its own project, multi-project reads such as `status` default to all projects.
-When a [selection](workspaces.md#select-projects) is required, JSON, CI, non-terminal and `--yes` invocations fail with `INPUT_REQUIRED` instead of opening the picker.
+When a selection is required, JSON, CI, non-terminal and `--yes` invocations fail with `INPUT_REQUIRED` instead of opening the picker.
+
+Repeated filters select the union of their matches.
+Before changing several servers, issue `status --json` with the same [filters](workspaces.md#select-projects) and compare the returned project names with the intended set.
+One misspelled filter can leave a smaller selection that still succeeds.
 
 The selection changes the shape of `result`. For a project that has never started, `crafleet -C servers/lobby status --json` returns one object.
 
@@ -63,9 +69,8 @@ At the workspace root, `crafleet --filter lobby status --json` returns an array 
 {"ok":true,"result":[{"project":"lobby","status":"stopped","intent":null}]}
 ```
 
-Both replies are successful even though the server is stopped. The same is possible for `unknown`.
-`status` reports the observed process state and `intent` the state the supervisor should maintain.
-To verify a rollout, compare the running server's launch ID (`activeId`) with `active` in its [deployment plan](deployments.md).
+Both requests succeed even though the server is stopped.
+The same is possible for `unknown`. Read `status` for the observed state and `intent` for what the supervisor should maintain.
 
 ## Results and exit codes
 
@@ -74,12 +79,20 @@ On failure, `ok` is false and `error` contains `code`, `message` and an optional
 Usage, missing-input and confirmation errors can include the command description in `error.input`.
 Branch on `error.code` and allow extra fields.
 
-This Node.js check succeeds only when the lobby reports `running`. It assumes Linux or macOS with `crafleet` on `PATH`.
+To check that a server actually launched the installation you approved, record its `pending` ID from `crafleet -C servers/lobby deploy plan --json` before restarting.
+The plan always returns an array. Each project row contains its own `status` object and the `active` and `pending` IDs.
+
+After the restart, save this as `check-rollout.mjs` and run `node check-rollout.mjs EXPECTED_ID` with the recorded ID.
+The example assumes Linux or macOS with `crafleet` on `PATH` and one project in `servers/lobby`.
 
 ```js
 import { spawnSync } from "node:child_process"
 
-const cli = spawnSync("crafleet", ["-C", "servers/lobby", "status", "--json"], {
+const expected = process.argv[2]
+if (!expected) throw new Error("Pass the reviewed installation ID")
+
+const args = ["-C", "servers/lobby", "deploy", "plan", "--json"]
+const cli = spawnSync("crafleet", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"]
 })
@@ -87,13 +100,21 @@ if (cli.error) throw cli.error
 
 const reply = JSON.parse(cli.stdout)
 if (cli.status !== 0 || reply.ok !== true) {
-    console.error(reply.error?.code ?? "Status check failed")
+    console.error(reply.error?.code ?? "Plan check failed")
     process.exitCode = cli.status || 1
-} else if (reply.result.status !== "running") {
-    console.error("Server state", reply.result.status)
-    process.exitCode = 1
+} else {
+    const [plan] = reply.result
+    const running = plan?.status.status === "running"
+    if (!running || plan.active !== expected || plan.status.activeId !== expected) {
+        console.error("Expected installation is not running", expected)
+        process.exitCode = 1
+    }
 }
 ```
+
+The check fails if the process stopped, an older installation is still running or the plan could not be read.
+An ID mismatch can occur after a [live settings change](deployments.md). Check the logs and application health separately.
+If the response is missing or truncated, query state before resubmitting any change.
 
 | Exit code | Meaning for a script |
 | --- | --- |
@@ -110,13 +131,24 @@ if (cli.status !== 0 || reply.ok !== true) {
 A diagnostic with status `fail`, or `unknown` with `required: true`, fails the check.
 A skipped backup repository means automatic backups are disabled.
 
-A multi-project operation can continue after an independent project or group fails, while cancellation can leave later projects untouched.
-For `PARTIAL_FAILURE`, find the entries with `ok: false`. Each gives a `project` or `group`, a `code` and a `message`.
-For example, if only one of two independent restarts failed, retry just that project after checking its state.
+A multi-project operation can continue after an independent project or group fails.
+If `error.code` is `PARTIAL_FAILURE`, retain `result` even though the process exited 4.
+These are example entries from a restart of two independent projects.
+
+```json
+[
+    {"project":"alpha","result":{"status":"running"}},
+    {"project":"beta","ok":false,"code":"STOP_TIMEOUT","message":"Stop was not confirmed."}
+]
+```
+
+Find entries with `ok: false` and save their `project` or `group`, `code` and `message`.
+Here alpha restarted, while beta may still be running.
+Check `crafleet --filter beta status --json` before deciding whether to retry beta.
+For a failed group, inspect every member. After cancellation, also check which targets never ran.
 
 Successes and failures can both include `warnings`, an array of objects with `code`, `message` and optional `target`.
 Save live capture, migration and deployment warnings with the affected operation.
-If the response is missing or truncated, query state before resubmitting a change.
 
 ## Consent and previews
 
@@ -132,12 +164,16 @@ An online catalog search can still contact a provider during a preview.
 
 ## Read a stream
 
-Decode UTF-8 across reads and buffer incomplete lines. Each complete line contains one JSON object.
-For `event: "log"`, the `text` field can contain several log lines and terminal formatting. Escape it for the destination before displaying it.
+To follow one server's logs, start a long-lived process with stdout and stderr on separate pipes.
 
-A completed stream emits `event: "result"` with the usual result envelope.
-An error can instead arrive as a failure envelope with no `event`, including before the first log.
-A quiet `supervise` process may produce no records until it exits.
+```sh
+crafleet -C servers/lobby logs --lines 30 --follow --json
+```
+
+1. Decode UTF-8 across reads and buffer incomplete lines. Parse each complete line as a separate JSON object.
+2. For `event: "log"`, display or store `text`. It can contain several log lines and terminal formatting, so escape it for the destination.
+3. Check for a failure envelope without `event` even before the first log. A quiet `supervise` process may produce no records until it exits.
+4. On `event: "result"`, check the usual envelope and wait for the process exit code. Treat a broken stream with no final response as incomplete.
 
 Ctrl-C detaches from `logs --follow` or `console` and leaves Java running. In `run`, it requests shutdown.
 Stopping [supervision](operations.md#supervision) gracefully stops Java while preserving the recorded intent.
@@ -145,7 +181,7 @@ Stopping [supervision](operations.md#supervision) gracefully stops Java while pr
 ## JSON console sessions
 
 Send one UTF-8 JSON object per stdin line to a single running server.
-This POSIX shell command asks Paper for the player list and closes stdin.
+This POSIX shell example asks Paper for the player list and closes stdin.
 
 ```sh
 printf '%s\n' '{"id":"players-1","command":"list"}' | crafleet -C servers/lobby console --json
@@ -158,7 +194,9 @@ On a successful write to Java's stdin, the console replies with a `command` even
 ```
 
 `execution: "unconfirmed"` means Crafleet cannot tell whether the game ran the command. The pipe can close before Paper logs the player list.
-To wait for the response, keep stdin open and drain stdout while sending commands. Logs arrive independently and carry no request ID.
+To keep the session open, drain stdout as you write to stdin.
+Wait for `connected`, check the runner identity and its limits, then match each `command` event to a request by ID.
+Logs arrive independently and carry no request ID. Close stdin when you are ready to detach and keep reading until the process exits.
 
 | Event | Fields and meaning |
 | --- | --- |

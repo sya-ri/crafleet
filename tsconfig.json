@@ -13,6 +13,7 @@
         "resolveJsonModule": true
     },
     "include": [
+        "docs/.vitepress/config.mts",
         "packages/**/*.ts",
         "tests/**/*.ts",
         "vitest.config.ts",

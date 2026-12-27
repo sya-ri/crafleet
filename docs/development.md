@@ -6,7 +6,7 @@ CI also tests the packaged CLI on Node.js 24.0.0.
 
 ## Checks
 
-For a [documentation change](#distribution-assets), verify the affected examples, links and packaged files.
+For a documentation change, check the [site](#documentation-site) and any [packaged files](#distribution-assets).
 For CLI output changes, also [compare the saved snapshots](#cli-output-snapshots).
 The [real-server](#real-servers), [database and shell](#database-and-shell-checks) and [addon](#addon-development) checks have separate prerequisites.
 
@@ -34,7 +34,7 @@ The minimum is 95% of lines and 90% of branches in core, and 90% of lines and 85
 
 ## CLI output snapshots
 
-The [saved output](../tests/integration/snapshots/cli) includes help for each command, shell completion, status and update reports, previews, backup results and command errors.
+The [saved output](https://github.com/sya-ri/crafleet/tree/master/tests/integration/snapshots/cli) includes help for each command, shell completion, status and update reports, previews, backup results and command errors.
 Compare the current CLI against those files after a change.
 
 ```sh
@@ -97,7 +97,12 @@ CI caches downloads in `artifacts/fixtures/cache` by OS, architecture and both f
 It checks restored files against the locked hashes and sizes and downloads anything missing.
 Each run rebuilds the plugins and checks reproducibility.
 Generated manifests, compiled plugins and mutable test data stay out of the cache.
-Keep actions, images and fixtures pinned.
+Keep database images pinned by digest in the test matrix.
+
+GitHub reads [`actions.lock`](../.github/workflows/actions.lock) to pin each action and its dependencies.
+Install [gh-actions-lock](https://github.com/github/gh-actions-lock) with `gh extension install github/gh-actions-lock`.
+After changing an action, run `gh actions-lock`, review the generated commits and include the lockfile in the same change.
+Use `gh actions-lock --verify-local` to check coverage or `gh actions-lock --verify` to verify the commits against GitHub.
 
 ## Real servers
 
@@ -145,6 +150,24 @@ In PowerShell, set `$env:CRAFLEET_TEST_POSTGRES_MAJOR` before each run. Fixtures
 
 After `pnpm build`, `pnpm test:completion` checks installed shells. Select a subset with `node tests/support/test-shell-completion.mjs bash zsh fish`. Unix tests require Python 3 and use disposable pseudo-terminals; PowerShell uses its native completion engine. Zsh uses `compinit -i -D` to exclude insecure inherited directories without prompting. These tests launch no Minecraft server.
 
+## Documentation site
+
+From the repository root, run `pnpm docs:dev` to edit the guides with live reload.
+The [overview](README.md) is the site home page.
+Keep related steps under headings in an existing guide. For a new topic, add a link from the overview and an entry in the [sidebar](.vitepress/config.mts).
+
+The [changelog](../CHANGELOG.md) and [deprecations](../DEPRECATION.md) are included from the repository root.
+Edit the originals. Leave versioned release notes in `docs/releases/v<version>.md`.
+Use relative Markdown links between guides so they also work on GitHub.
+
+Run `pnpm docs:build` to build the static site and check the rendered links, anchors and assets.
+Use `pnpm docs:preview` to inspect the build. Test a search, a direct link to a heading and the affected examples.
+
+The [documentation workflow](../.github/workflows/docs.yml) builds a Pages artifact on pull requests.
+A push to `master` publishes the checked output to [crafleet.s7a.dev](https://crafleet.s7a.dev/).
+To redeploy the current site, run **Documentation** on `master` in GitHub Actions.
+The site publishes independently of npm releases.
+
 ## Distribution assets
 
 Only `packages/cli` is published. Its [third-party notices](../packages/cli/THIRD_PARTY_NOTICES.md) cover dependencies bundled into the CLI and runner.
@@ -154,10 +177,10 @@ The [asset builder](../scripts/build-assets.mjs) copies the reader documents and
 | --- | --- | --- |
 | `README.md`, `DEPRECATION.md`, `docs/files.md` | Packaged [README](../packages/cli/README.md), [deprecations](../packages/cli/DEPRECATION.md) and [files guide](../packages/cli/docs/files.md) | Originals and rebuilt mirrors |
 | [Runtime settings](settings.md) and [catalog definitions](../packages/core/src/domain/settings.ts) | Generated catalog rows, JSON schemas and packaged settings page | Canonical sources and the refreshed table in `docs/settings.md` |
-| [Demo GIF](assets/crafleet-demo.gif) | Copy under `packages/cli/docs/assets/` | Source GIF |
+| [Demo GIF](https://github.com/sya-ri/crafleet/blob/master/docs/assets/crafleet-demo.gif) | Copy under `packages/cli/docs/assets/` | Source GIF |
 
-Use repository URLs for links from the mirrored documents to pages outside the tracked mirrors.
-For example, the package contains `docs/settings.md` after a build but the copy is ignored in Git, so link to the canonical GitHub page.
+Use absolute documentation or repository URLs for links from the mirrored documents to pages outside the tracked mirrors.
+For example, the package contains `docs/settings.md` after a build but the copy is ignored in Git, so link to the canonical settings page.
 Run these checks from the repository root.
 
 ```sh

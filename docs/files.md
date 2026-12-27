@@ -1,18 +1,22 @@
 # Managed files and secrets
 
-Java reads and writes `runtime/`. In the same [project](https://github.com/sya-ri/crafleet/blob/master/docs/getting-started.md#project-layout), `files/` holds saved copies of selected settings, worlds, plugin data and assets.
-[Capture](#select-and-capture-files) merges changes from `runtime/` into `files/`. To send edits back to the server, [review and deploy the saved files](#review-differences).
-For settings that vary by host, [generate local copies from examples](#local-configuration-from-examples).
-
-Work in one project at a time. Before the first capture, [migrate legacy projects](#migrate-legacy-projects) and [register credentials](#secrets-and-formats).
-To save a world and database at the same point in time, [create a cold backup](https://github.com/sya-ri/crafleet/blob/master/docs/backups.md#create-a-cold-backup).
+Java reads and writes `runtime/`. Crafleet keeps the copies you review and edit in `files/` at the same relative paths.
+Capture brings changes from the server into `files/`. An install prepares your saved edits for [deployment back to the server](#deploy-the-saved-edit).
 
 ## Select and capture files
 
 ### Start with one file
 
-Stop Java and any other writers for a consistent read. File commands leave the server running if it is already up.
-For a plugin that created `runtime/plugins/Chat/config.yml`, pass the path relative to `runtime/`.
+Work in a single [project](https://github.com/sya-ri/crafleet/blob/master/docs/getting-started.md#project-layout).
+If it still uses `config/`, [migrate it](#migrate-legacy-projects) first.
+For a file containing credentials, [register the secrets](#register-other-credentials) before reading it into `files/`.
+Paper's [management key](#paper-management-credentials) is handled automatically.
+
+Suppose a plugin has written `runtime/plugins/Chat/config.yml`.
+Stop Java and other writers for a consistent read. File commands never stop them for you.
+If you need a world and a database from the same point in time, [take a cold backup](https://github.com/sya-ri/crafleet/blob/master/docs/backups.md#create-a-cold-backup).
+
+Run these commands using the path relative to `runtime/`.
 
 ```sh
 crafleet files list
@@ -20,20 +24,86 @@ crafleet files list --candidates
 crafleet files capture --initial --include plugins/Chat/config.yml --dry-run
 ```
 
-`files list` shows managed paths. Adding `--candidates` shows new files Crafleet can discover, without printing their contents.
-The built-in rules skip arbitrary plugin YAML, so `--include` names this file explicitly.
-The preview should list only `plugins/Chat/config.yml`. If it is missing, check the path and [discovery rules](#set-discovery-and-comparison-rules) before saving it.
+The first list shows managed files. The second shows discoverable new files without printing their contents.
+The built-in rules skip arbitrary plugin YAML, so the file can be absent from **both** lists and still appear in the explicit preview.
+If the preview misses it too, check the path and [declared patterns](#set-discovery-and-comparison-rules).
+
+When the preview selects only `plugins/Chat/config.yml`, save the file.
 
 ```sh
 crafleet files capture --initial --include plugins/Chat/config.yml
 crafleet files diff
 ```
 
-The new `files/plugins/Chat/config.yml` should show as `unchanged`. Inspect it for sensitive data before committing it.
-For later captures, run `crafleet files capture plugins/Chat/config.yml`.
-If you edit the saved copy, `crafleet files diff` reports `base changed`. The server keeps its copy until you [deploy the edit](#review-differences).
+Open `files/plugins/Chat/config.yml`. Check that credentials appear as references before committing anything.
+Expect `unchanged` for the new file. For later captures, use `crafleet files capture plugins/Chat/config.yml`.
+To include other paths or keep missing files, [choose the capture scope](#choose-the-scope).
 
-### Choose the scope
+### If the server must stay online
+
+You can list, compare, untrack and preview files while Java runs.
+Tracking, capture, conflict resolution and migration require `--force` while running. The same rules apply to legacy `config` commands where available.
+Starting, stopping and unknown states still block changes.
+
+`crafleet files capture server.properties --force` reads only what Java has written to disk.
+A live capture can miss unsaved data, and files can reflect different moments. If Crafleet detects a concurrent edit, it aborts capture or resolution.
+To write settings to a running server, follow the separate [live deployment procedure](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md#running-settings-deployment).
+
+## Review differences
+
+`crafleet files diff` compares both copies with the last version Crafleet observed on disk.
+
+| Finding | Next step |
+| --- | --- |
+| `unchanged` | Neither side needs an update. |
+| `runtime changed` | Inspect the server edit, then preview `crafleet files capture plugins/Chat/config.yml --dry-run` before saving it. |
+| `base changed` | Check the edit in `files/` and [prepare it for deployment](#deploy-the-saved-edit). |
+| Changes on both sides | Preview a capture. Inspect the merged file after saving it or resolve any conflicts. |
+
+If both sides changed different keys, capture can merge them. Here the plugin changed a greeting while you edited its color in Git.
+
+| YAML key | Last observation | Saved | Runtime | Saved after capture |
+| --- | --- | --- | --- | --- |
+| `greeting` | Welcome | Welcome | Hello | Hello |
+| `color` | yellow | blue | yellow | blue |
+
+After capture, `files diff` reports `base changed` because the saved color is blue and the server still uses yellow.
+If the plugin then changes the color to green, the next capture reports a conflict and saves **none** of the selected files (exit code `3`).
+
+Compare both copies before resolving the conflict. **Resolution selects a whole file**, including unrelated edits.
+To keep the saved greeting and blue color, choose `base`.
+
+```sh
+crafleet files resolve plugins/Chat/config.yml --use base
+crafleet files diff
+```
+
+`--use runtime` would take the server's copy, including the green color. Either choice records the current runtime version without writing to `runtime/`.
+Choosing a missing side can accept a deletion. Retry the other files from the aborted capture.
+
+### Deploy the saved edit
+
+In a project with a reviewed, current artifact lock, prepare the edited file and check the plan.
+You can do this while Java runs.
+
+```sh
+crafleet install --frozen-lockfile
+crafleet deploy plan
+```
+
+If you need to resolve new artifact declarations, review `crafleet install --dry-run` before using `crafleet install` instead.
+The plan lists **all** pending managed files. Check for `plugins/Chat/config.yml` and note the pending ID.
+If the prepared installation already matches the active one, there may be no pending entry.
+
+For a standalone server, use `crafleet restart` if running, `crafleet start` to launch from stopped or `crafleet deploy apply` to apply while staying stopped.
+For a group, [select every writer](https://github.com/sya-ri/crafleet/blob/master/docs/workspaces.md#shared-recovery-groups) for deployment.
+A configured `backup.repository` makes the cold backup mandatory when replacing an existing installation. Without one, Crafleet skips it.
+
+Run `crafleet deploy plan` again. The reviewed ID should now be active, with no pending entry.
+Check the affected file with `crafleet files diff`.
+If the inputs changed after preparation, inspect both copies and resolve the differences before preparing a new installation.
+
+## Choose the scope
 
 `crafleet files capture` with no paths selects every managed file.
 **If a runtime file is missing, capture can delete the saved copy.** Add `--keep-missing` to retain it.
@@ -85,48 +155,6 @@ Keep `server.properties`, `config/paper-global.yml`, `eula.txt` and destinations
 Switching into or out of `copy` reuses the previous comparison by matching bytes.
 The first deployment journal after switching can still contain the old text snapshots.
 If it exceeds `state.maxDeployJournalBytes`, raise that limit with `--set state.maxDeployJournalBytes=<bytes>` for the transition. Subsequent copy observations use hashes.
-
-### If the server must stay online
-
-You can list, compare, untrack and preview files while Java runs.
-Tracking, capture, conflict resolution and migration require `--force` while running. The same rules apply to legacy `config` commands where available.
-Starting, stopping and unknown states still block changes.
-
-`crafleet files capture server.properties --force` reads only what Java has written to disk.
-A live capture can miss unsaved data, and files can reflect different moments. If Crafleet detects a concurrent edit, it aborts capture or resolution.
-To write settings to a running server, follow the separate [live deployment procedure](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md#running-settings-deployment).
-
-## Review differences
-
-`crafleet files diff` compares the saved file (`base`) and the current runtime file with the last version Crafleet saw on disk.
-`unchanged` means neither side has edits. For `base changed`, review the saved edit before deployment.
-For `runtime changed`, preview a capture to save the server's edit.
-
-If both sides changed different keys, capture can merge them. Here the plugin changed a greeting while you edited its color in Git.
-
-| YAML key | Last observation | Saved | Runtime | Saved after capture |
-| --- | --- | --- | --- | --- |
-| `greeting` | Welcome | Welcome | Hello | Hello |
-| `color` | yellow | blue | yellow | blue |
-
-After capture, `files diff` reports `base changed` because the saved color is blue and the server still uses yellow.
-If the plugin then changes the color to green, the next capture reports a conflict and saves **none** of the selected files (exit code `3`).
-
-Compare both copies before resolving the conflict. **Resolution selects a whole file**, including unrelated edits.
-To keep the saved greeting and blue color, choose `base`.
-
-```sh
-crafleet files resolve plugins/Chat/config.yml --use base
-crafleet files diff
-```
-
-`--use runtime` would take the server's copy, including the green color. Either choice records the current runtime version without writing to `runtime/`.
-Choosing a missing side can accept a deletion. Retry the other files from the aborted capture.
-
-Run `crafleet install` and inspect `crafleet deploy plan`. You can prepare the update while Java runs.
-Use `install --frozen-lockfile` to require an up-to-date lock.
-Deploy with a managed start or restart, or use `deploy apply` with Java stopped.
-Crafleet rechecks the inputs and rejects changes made after preparation.
 
 ## Local configuration from examples
 
@@ -213,13 +241,22 @@ Restart long-running management tools as needed. See [the removal schedule](../D
 
 ## Recovery
 
-For capture and installation recovery, verify Java is stopped.
-For a [recovery group](https://github.com/sya-ri/crafleet/blob/master/docs/recovery.md#preview-ordinary-recovery), select every member at the workspace root for preview and execution.
+Keep journals, lock directories and partially written files intact.
+Check `crafleet status` and investigate unknown process ownership, unsafe paths or external edits before retrying.
 
-- **Interrupted capture.** Run `crafleet recover --dry-run --json`. The text summary can miss file-only recovery. Check `result[].files.recovered` and look for `files.action` equal to `finish-capture` or `rollback-capture`. If that matches the intended recovery, repeat without `--dry-run`.
-- **Interrupted creation of local defaults.** Follow [installation recovery](https://github.com/sya-ri/crafleet/blob/master/docs/recovery.md#preview-ordinary-recovery) to recover the saved files and defaults history together.
-- **Interrupted migration.** Repeat `files migrate --from config` to resume or add `--rollback` to reverse it. Both support `--dry-run`. Repeating a completed migration has no effect.
-- **Stale lock.** Verify all recorded owners have exited, then preview `recover --unlock --dry-run`. `recover --unlock` cleans eligible locks and continues with ordinary recovery. Resume migrations separately.
+For an interrupted capture or install, stop Java on every affected project.
+Run `crafleet recover --dry-run --json`. For a [recovery group](https://github.com/sya-ri/crafleet/blob/master/docs/recovery.md#preview-ordinary-recovery), select every member at the workspace root for both preview and execution.
 
-Keep journals and lock directories intact. Investigate unknown process ownership, unsafe paths or external edits before retrying.
+- **Capture.** Look for `files.recovered` and `files.action` on the project's row in `result`.
+  The text summary can miss file-only recovery.
+  `finish-capture` completes the saved change and `rollback-capture` restores the previous copies.
+- **Local defaults.** Inspect the proposed [installation recovery](https://github.com/sya-ri/crafleet/blob/master/docs/recovery.md#preview-ordinary-recovery) so the generated files and their comparison history recover together.
+- **Stale lock.** Verify the recorded owners have exited, then add `--unlock` to the preview.
+  On execution, this clears eligible locks and continues with ordinary recovery.
+
+If the plan matches your intent, repeat the same command without `--dry-run` and recheck `crafleet files diff`.
+
+**Migration uses a separate command.** Repeat `files migrate --from config` to resume or add `--rollback` to reverse an interruption.
+Both support `--dry-run`. Repeating a completed migration has no effect.
+
 For a world and database that must agree, use [snapshot recovery](https://github.com/sya-ri/crafleet/blob/master/docs/backups.md#restore-a-snapshot).

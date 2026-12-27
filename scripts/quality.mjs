@@ -9,6 +9,8 @@ if (!["format", "check", "fix"].includes(mode))
 // Explicit targets protect runtime data, downloads, backups, and verbatim fixtures.
 const targets = [
     "addons",
+    "docs/.vitepress/config.mts",
+    "docs/.vitepress/theme",
     "packages/core/src",
     "packages/adapters/src",
     "packages/cli/src",
