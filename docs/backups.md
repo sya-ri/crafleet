@@ -1,40 +1,63 @@
 # Backups and recovery
 
-Backups use encrypted restic repositories on a local disk or mounted NAS. Automatic restic setup supports Linux x64/arm64, macOS x64/arm64, and Windows x64. Other architectures can preview `backup plan`, but cannot perform restic-backed operations.
+A cold snapshot can keep a world, its databases and the installation that wrote them together.
+Crafleet stops managed writers and saves the selected data to an encrypted restic repository.
 
-[Set up storage](#register-a-repository) · [Choose what to save](#select-data-and-artifacts) · [Create a snapshot](#create-a-cold-backup) · [Restore](#restore-a-snapshot) · [Recover](#interrupted-operations) · [Prune](#pruning)
+| Goal | Start here | Effect on a running server |
+| --- | --- | --- |
+| Check coverage and space | [Select data and artifacts](#select-data-and-artifacts) | `backup plan` leaves Java running. |
+| Protect an installation before an update | [Register a repository](#register-a-repository) | Setup leaves Java running. |
+| Save the current state now | [Create a cold backup](#create-a-cold-backup) | Normally resumes only the servers that were running. |
+| Inspect an older world | [Extract a snapshot](#restore-a-snapshot) | `backup restore` writes to a separate directory. |
+| Replace operating data | [Preview and apply](#preview-and-apply) | `backup apply` stops the selected servers and leaves them stopped. |
+| Resume an interruption | [Identify the operation](#interrupted-operations) | Keep writers stopped during restore recovery. |
+
+Examples run in one project. For shared data, [register each member, then work with the complete group](#back-up-a-group).
 
 ## Decide when backups are required
 
-Backup setup is optional for `start`, `run`, `restart`, and `deploy apply`. If `backup.repository` is omitted, these operations skip automatic backups and do not prepare or download restic, even when `backup.files` or `backup.databases` is declared. `doctor` reports the repository check as `skip`. No extra flag or confirmation is needed.
+When `start`, `run`, `restart` or stopped `deploy apply` replaces an existing installation or runtime data, check `backup.repository` first.
 
-A configured repository or backup failure still blocks the update: a failure before shutdown leaves the server running, and a failure after shutdown leaves it stopped without applying pending. Explicit snapshot operations and `backup apply` require a repository; `backup plan` works without one. Recovery groups must either omit the repository on every member or configure the same alias on every member.
+- **Configured.** A failed prerequisite or snapshot blocks the update.
+- **Omitted.** Crafleet skips automatic backups and restic setup without prompting, even with files or databases declared. The repository check in `doctor` reports `skip`.
 
-The explicit [running settings deployment](operations.md#running-settings-deployment) path (`deploy apply --force` while running) skips the cold backup and keeps changed-setting preimages only. It does not create a world/database snapshot or stop Java. All ordinary stopped deployment and backup commands retain their existing backup checks.
+[Live settings deployment](operations.md#running-settings-deployment) always skips the cold backup. It saves copies of changed settings only.
+Explicit snapshots and `backup apply` require a repository. A standalone `backup plan` works without one.
 
 ## Register a repository
 
-Choose an absolute path outside runtime and staging, with an existing parent. Set the password securely in the environment or use `--password-file` with a private file. The reference must remain available in later sessions.
+Crafleet prepares restic on Linux and macOS (x64 or arm64) and Windows (x64).
+Other architectures support `backup plan` only.
+
+1. Verify the local disk or NAS is mounted. Choose an absolute path outside selected data and staging, with an existing parent. On Windows, for example, use `C:\Backups\survival`.
+2. Set the repository password in an environment variable or use `--password-file` with a private file. Keep the reference available across sessions.
+3. Use `--init` only for a new encrypted repository in an empty or absent directory. Omit it to register existing storage.
 
 ```sh
 crafleet backup setup main --path /mnt/backups/survival --password-env CRAFLEET_BACKUP_PASSWORD --init
 crafleet backup check --repository-only
+crafleet backup plan
 ```
 
-Replace the path for your host, for example `C:\Backups\survival`. `--init` creates a repository in an empty or absent destination; omit it for an existing repository. Crafleet verifies the registered path, repository ID, and restic before shutdown. A missing mount does not trigger a replacement repository.
+Setup sets `backup.repository` to `main` in `crafleet.yaml`.
+The host registry (`~/.crafleet/repositories.json`) records the path, password reference and repository ID. `CRAFLEET_HOME` relocates the registry and cache.
+Use distinct aliases for different paths or password references.
 
-The repository-only check verifies access, decryption and the registered repository ID before maintenance.
-It reads the repository configuration without loading history or checking snapshot integrity.
+Expect `Backup repository access and identity verified.` from the check.
+It decrypts the repository configuration without loading history. Use [integrity checks](#inspect-snapshots) to verify stored data.
+A missing mount or changed ID blocks creation. Check the path before retrying.
+
+**Check the plan again after setup.** If the project had no `backup` block, the earlier preview used default patterns, but setup writes `files: []`.
+Set the [file patterns](#select-data-and-artifacts) you need and confirm a known world file appears before taking a snapshot.
 
 ## Select data and artifacts
 
-`backup.files` uses project-relative ordered globs: normal rules include, `!` excludes, and the last match wins. Re-include with a later normal rule; `.gitignore` and `!!` do not apply. Defaults include runtime/shared data and exclude JARs, logs, crash reports, libraries, and caches. Symlink targets are not followed; include external roots explicitly.
+Run `crafleet backup plan` and inspect **Roots**, **Selected files after exclusions**, **Databases** and **Staging estimate**.
+Use `backup plan --json` for the full list when the display is truncated.
+Allow additional space for database dumps and embedded JARs. Review every external root, including shared data.
 
-| `backup.artifacts` | JARs embedded in the snapshot |
-| --- | --- |
-| `none` (default) | None; restore requires the exact source or cache. |
-| `local` | Active `file:` artifacts. |
-| `all` | Active server and plugin artifacts. |
+New projects select `runtime/**` and `shared-data/**` with the exclusions shown below.
+This example for `crafleet.yaml` omits shared data and adds the active JARs separately.
 
 ```yaml
 backup:
@@ -43,87 +66,185 @@ backup:
     files:
         - runtime/**
         - "!**/*.[jJ][aA][rR]"
+        - "!runtime/logs/**"
+        - "!runtime/crash-reports/**"
+        - "!runtime/libraries/**"
+        - "!runtime/cache/**"
+        - "!runtime/versions/**"
 ```
 
-Embedding is independent of file exclusions, deduplicates SHA-256-identical JARs, and excludes pending and unmanaged JARs. Group members must use the same policy. `all` permits exact-artifact restore without original JARs, artifact cache entries, or provider access; repository, restic, Java, and secret requirements still apply. Keep old custom JARs retrievable when they are not embedded.
+Relative rules start at the project directory. A pattern includes paths, `!` excludes them and the last match wins.
+Crafleet ignores `.gitignore` and rejects `!!`. Name external sources explicitly, for example `/srv/scores/**`.
+A missing external source, symlink or junction can block the plan. Rerun it and confirm a known world file appears.
 
-Snapshot format 2 adds embedded JARs. Format 3 also embeds the binary objects required by active managed files, independently of `backup.artifacts`. This CLI reads formats 1–3; older CLIs may reject newer formats. Restore verifies hashes and sizes before populating the relevant stores.
+### Choose how to recover JARs
+
+| `backup.artifacts` | Embedded in the snapshot | What you need later |
+| --- | --- | --- |
+| `none` (default) | No JARs | Exact JAR bytes in the cache or available from their sources |
+| `local` | Active `file:` artifacts | The other active JARs from their cache or providers |
+| `all` | All active server and plugin JARs | The snapshot supplies the JARs even without the original files, local cache or provider access |
+
+Embedding ignores file exclusions, deduplicates identical SHA-256 hashes and omits pending and unmanaged JARs.
+Keep unembedded custom JARs retrievable. You still need repository access, restic, secrets and suitable Java to launch.
+
+This CLI reads formats 1–3. Format 2 added embedded JARs. Format 3 also carries active managed file objects and comparison baselines regardless of `backup.artifacts`.
+Restore verifies hashes and sizes before populating either store. Older CLIs may reject newer formats.
 
 ### Databases
 
-Declare SQLite with `id`, `kind: sqlite`, and a project-relative `path` under `backup.databases`. MySQL/MariaDB require connection settings, a secret password reference, and matching dump/client commands; only InnoDB is supported. Non-loopback connections require `sslCa`. PostgreSQL 17/18 has a separate [configuration and recovery guide](postgresql-backup.md).
+Give each entry under `backup.databases` a stable ID to use when you [apply a snapshot](#preview-and-apply).
 
-All managed writers to shared data must belong to the selected [backup group](operations.md#workspaces), and unmanaged writers must already be stopped.
+| Engine | Configure | Check before maintenance |
+| --- | --- | --- |
+| SQLite | `kind: sqlite` and a project-relative `path` | Crafleet dumps the database, including committed WAL data, and omits the raw file and sidecars from ordinary copying. Close it cleanly before restore. |
+| MySQL or MariaDB | `kind: mysql` or `mariadb`, `host`, optional `port`, `database`, `user` and a `password` reference | All base tables must use InnoDB. Install the matching dump and query clients. Use `sslCa` outside loopback. |
+| PostgreSQL | [Credentials, clients and privileges](postgresql-backup.md#configuration) | [Check staging and replacement requirements](postgresql-backup.md#database-privileges). |
+
+For example, add this SQLite entry under the existing `backup` key.
+
+```yaml
+databases:
+    - id: players
+      kind: sqlite
+      path: runtime/plugins/Stats/players.sqlite3
+```
+
+For MySQL use `mysqldump` and `mysql`. For MariaDB use `mariadb-dump` and `mariadb`.
+The optional `command` and `restoreCommand` keys select the dump and query executables. Supply the password as an `env` or `file` reference.
+
+### Back up a group
+
+Set the same `backup.group`, artifact policy and retention on every managed writer.
+Match IDs and connection settings for shared databases. Each shared file and database is captured once.
+
+Register the repository **one project at a time**. Selecting both for `backup setup` returns `SINGLE_PROJECT`.
+For a new repository shared by `alpha` and `beta`, run the following at the workspace root after [preparing the path and password](#register-a-repository).
+Omit `--init` from both commands for existing storage.
+
+```sh
+crafleet --filter alpha backup setup main --path /mnt/backups/network --password-env CRAFLEET_BACKUP_PASSWORD --init
+crafleet --filter beta backup setup main --path /mnt/backups/network --password-env CRAFLEET_BACKUP_PASSWORD
+```
+
+Use the same alias, path and password reference for every member.
+Until setup is complete, a group operation can fail with `BACKUP_GROUP_REPOSITORY`.
+Before any member has a repository, `backup plan` can show only the first project.
+
+Now **select the entire group** and check that both runtime directories and all shared data appear.
+
+```sh
+crafleet --filter alpha --filter beta backup check --repository-only
+crafleet --filter alpha --filter beta backup plan
+```
+
+Use the [same full selection](workspaces.md#shared-recovery-groups) for creation, application, recovery and startup. A partial selection can return `BACKUP_GROUP_PARTIAL`.
+Inspect or apply one project or one complete group at a time.
 
 ## Create a cold backup
 
-Run `crafleet backup plan` and review the selected paths, databases and staging estimate.
-Make sure all writers are accounted for before the maintenance window.
+1. Check `crafleet status` and `crafleet backup plan`. Stop unmanaged writers yourself.
+2. Run `crafleet backup create`. Add `--leave-stopped` to prevent automatic resume.
+3. Record the snapshot ID. Check `crafleet status` for expected processes and active installations.
 
-```sh
-crafleet backup create
-crafleet backup list --latest 10
-```
-
-Creation stops managed writers and resumes only previously running servers with the same active installation.
-Use `--leave-stopped` to prevent resume.
-A failure before shutdown leaves the server running. A failure after shutdown leaves it stopped.
+Crafleet checks repository identity, staging capacity and database prerequisites before shutdown.
+On success it resumes only previously running servers with the same active installations, leaving pending updates untouched.
+A failed preflight leaves running servers up. If snapshot creation fails after shutdown, the servers stay stopped.
 
 ### Inspect snapshots
 
-Use `backup list` for the complete history or `backup list --latest <count>` for the newest snapshots.
-Both commands read history in small batches and keep only listing fields in memory.
-JSON listings include the ID, timestamp, tags and hostname when available.
-Add `--include-paths` to retrieve recorded source paths for the selected snapshots, subject to the command output limit.
-New snapshots record the verified staging directories as sources instead of one path per file.
-This reduces listing metadata without changing the snapshot contents or rewriting older metadata.
+```sh
+crafleet backup list --latest 10
+crafleet backup list --latest 10 --json
+```
 
-Use `crafleet backup check --read-data` for a data check.
-On a latency-sensitive host, consider an OS resource group with dedicated memory limits for restic maintenance.
+Omit `--latest` for complete history. Crafleet reads snapshots in batches and keeps only summary fields.
+JSON shows IDs, timestamps, tags and available hostnames. Add `--include-paths` for recorded paths within the output limit.
+New snapshots list staging directories. Use `backup show SNAPSHOT_ID --json` to see individual files.
+
+Use `backup diff BEFORE_ID AFTER_ID` to compare two snapshots.
+Run `backup check` for repository integrity or `backup check --read-data` to read all encrypted packs.
+Allow time and memory for a full data check. On sensitive hosts, consider an OS resource group for restic maintenance.
 
 ## Restore a snapshot
 
-Choose an exact ID from `backup list` and inspect it with `backup show <id>`.
-IDs contain 8–64 lowercase hexadecimal characters.
-Extract into a separate empty directory, then preview the replacement.
+Replace `SNAPSHOT_ID` with an ID from `backup list` (8–64 lowercase hexadecimal characters).
+Choose a private, empty directory outside the project, Crafleet home and repositories.
+Restored files can contain plaintext credentials.
 
 ```sh
-crafleet backup restore <snapshot-id> --to /restore/survival
+crafleet backup show SNAPSHOT_ID --json
+crafleet backup restore SNAPSHOT_ID --to /restore/survival --dry-run
+crafleet backup restore SNAPSHOT_ID --to /restore/survival
+```
+
+The preview estimates required space. Extraction verifies the data without touching the live world.
+Stop here for inspection or if any member lacks a recorded active installation. Automatic application requires a known installation for every member.
+
+### Preview and apply
+
+**Application can delete or overwrite data and clears pending installations.** Keep the extraction intact through recovery.
+For a standalone runtime without external data or databases, preview the replacement.
+
+```sh
 crafleet backup apply /restore/survival --dry-run
 ```
 
-Check the recovery group, target paths and database IDs.
-Add `--map root-id=absolute-path` for external roots and `--database id` for databases to both the preview and the actual apply command.
-The example below assumes neither is required.
+If the snapshot includes other targets, pass these options to `backup apply` **with and without `--dry-run`**.
 
-**Applying a snapshot replaces operating data and clears pending changes.**
-Run it only after reviewing the preview.
+| Snapshot contains | Required selection |
+| --- | --- |
+| Files under an additional data root | Use `--map ROOT_ID=ABSOLUTE_PATH` for each additional root with files. Get its ID and kind from `backup show SNAPSHOT_ID --json`. Stored source paths are never automatic destinations. |
+| Database dumps | Repeat `--database ID` once for each dump. Each ID and engine must match a current declaration. A partial database restore is refused. |
 
-```sh
-crafleet backup apply /restore/survival
-```
+**Leave runtime roots out of `--map`.** In a group snapshot they also have `external: true`.
+Crafleet matches each `result.active.group.members[].runtimeRootId` to the member's own `runtime/` directory.
+Mapping one of these IDs explicitly fails with `RESTORE_MAPPING`.
 
-Apply verifies the extraction and targets, stops the recovery group, takes a pre-restore snapshot, restores operating data and the recorded active installation, clears pending, and leaves Java stopped. Declarations and the shared lock remain unchanged. Inspect the result, then use `start --active` to start the restored installation; `install` may prepare the still-declared desired state again.
+For a `directory` root such as `shared-data/**`, map to a directory like `/srv/survival/shared-data`.
+For a `file` root, map to the full filename, such as `/srv/survival/shared-data/scores.dat`.
 
-Missing or corrupt embedded artifacts fail verification; pending or newer bytes are never substituted. After Java has run, recover coupled files and databases from a snapshot rather than reverting only a JAR.
+Review every `replace` and `remove` entry. Add `--json` if the preview is truncated.
+Under restored roots, files in the current backup plan can be deleted if missing from the snapshot.
+An existing data target excluded from the pre-restore backup blocks replacement.
+Exact JAR availability and live database clients are checked during real application, before shutdown.
+
+Stop unmanaged writers to the target files and databases before confirming.
+After review, repeat the same command without `--dry-run` and confirm the operation.
+Crafleet stops the selected writers, takes a pre-restore snapshot, restores data and the recorded active artifacts, and leaves Java stopped.
+Missing or corrupt embedded JARs block restoration. Pending or newer JARs cannot replace them.
+
+Record the **pre-restore snapshot** ID. Check `crafleet status`, `crafleet deploy plan` and the restored world and databases.
+Run `crafleet start --active` to launch the restored installation when ready. Verify health before allowing players back.
+The YAML and shared lock stay unchanged, so `install` can prepare the declared versions again.
 
 ## Interrupted operations
 
-Start with the [read-only recovery checks](recovery.md#inspect-without-changing-files).
-Review the process state and proposed recovery for the entire group before running `crafleet recover`.
-If [a lock remains](recovery.md#when-a-lock-remains), preview both lock cleanup and recovery before proceeding.
-Keep journals and partially applied files intact.
+Keep journals, partial files and the extracted directory intact. Start with the [read-only checks](recovery.md#inspect-without-changing-files).
+For [stale locks](recovery.md#when-a-lock-remains), preview cleanup and recovery together.
 
-A failed MySQL/MariaDB restore requires manual database recovery from the pre-restore `backupId` in the journal; Crafleet does not replay it automatically. PostgreSQL resumes verified stages and retains the replaced database under a connection-disabled name. See its [interruption procedure](postgresql-backup.md#interrupted-recovery).
+| Interruption | What to do |
+| --- | --- |
+| Failed extraction | Leave any `.crafleet-restore-incomplete.json` marker in place. Investigate the error and extract again into a fresh empty directory. |
+| File replacement or SQLite restore | Keep writers stopped. Check `recover --dry-run` for the whole group before [ordinary recovery](recovery.md#preview-ordinary-recovery). Investigate changed targets or SQLite sidecars first. |
+| MySQL or MariaDB import may have begun | Keep writers stopped. Use the journal's pre-restore `backupId` for manual database recovery. Crafleet will not replay a possibly partial import. |
+| PostgreSQL replacement | [Resume the verified stage](postgresql-backup.md#interrupted-recovery). Leave the retained database disabled. |
+| Capture or migration of saved files | Follow [file recovery](files.md#recovery). |
 
-For interrupted file capture or migration, follow the [file recovery procedure](files.md#recovery).
+If Java has run against the replacement, a rollback must recover the world, databases and active JARs together from a consistent snapshot.
 
 ## Pruning
 
-`backup prune` and `cache prune` preview deletions; `--apply` performs them. Retention supports `keepLast`, `keepDaily`, `keepWeekly`, and `keepMonthly`, each at least one. Cache pruning protects registered locks, active/pending installations, and operations in progress. The default JAR cache is `~/.crafleet/cache/artifacts/sha256/`; `CRAFLEET_HOME` changes the shared home.
+Set at least one positive integer in `backup.retention`. Supported keys are `keepLast`, `keepDaily`, `keepWeekly` and `keepMonthly`.
+Run `crafleet backup prune` and inspect the proposed removals for the selected project or group.
+Only after reviewing the list, use `crafleet backup prune --apply` and confirm to remove snapshots and prune unused data.
+
+`crafleet cache prune` previews a separate cleanup of the local artifact cache at `~/.crafleet/cache/artifacts/sha256/` by default.
+It protects registered locks, active and pending installations and operations in progress.
+Check that older unembedded artifacts remain retrievable before adding `--apply`.
 
 ## Runtime limits
 
-Use `crafleet settings show` to check the active limits for a backup command.
-The [settings catalog](settings.md#catalog) lists the file, byte and timeout limits and which accept `-1`.
-If a limit blocks journal recovery, raise the indicated setting before retrying and leave the journal intact.
+Run `crafleet settings show` to see effective limits.
+The [settings catalog](settings.md#catalog) lists file, byte and timeout controls and which accept `-1`.
+If a limit blocks journal recovery, leave the journal intact and raise the indicated setting before retrying.

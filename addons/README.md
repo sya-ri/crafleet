@@ -1,8 +1,8 @@
 # Official addon development
 
-All addon projects share the build, Java quality checks, runtime-test entry point, and `Addons` CI job. Addon implementations and platform API locks live in their own directories; see [console](console/README.md) for the completion protocol and supported server versions.
+All addon projects share the build, Java quality checks, runtime-test entry point, and `Addons` CI job. Addon implementations and platform API locks live in their own directories. See the [console addon](console/README.md), its [completion protocol](console/implementation.md#development-and-protocol) and [supported servers](../docs/console.md#support).
 
-To install an addon as a server operator, see [console installation](console/README.md#installation).
+To install an addon as a server operator, see [console installation](../docs/console.md#installation).
 To contribute one, check the [project layout](#project-layout) and [runtime verification requirements](#runtime-verification-and-ci).
 
 ## Commands

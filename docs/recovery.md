@@ -2,7 +2,7 @@
 
 Start with the project that reported `RECOVERY_REQUIRED` or `BUSY`.
 Keep its journal, locks and partially written files intact.
-For a [recovery group](operations.md#shared-recovery-groups), identify every member before changing anything.
+For a [recovery group](workspaces.md#shared-recovery-groups), identify every member before changing anything.
 
 ## Inspect without changing files
 
@@ -40,26 +40,32 @@ Check that Java is stopped on every affected server before the preview.
 For a standalone project, run this in its directory.
 
 ```sh
-crafleet recover --dry-run
+crafleet recover --dry-run --json
 ```
 
 For a group, run the preview at the workspace root and select every member.
 For example, if the group consists of `alpha` and `beta`, run the following command.
 
 ```sh
-crafleet --filter alpha --filter beta recover --dry-run
+crafleet --filter alpha --filter beta recover --dry-run --json
 ```
 
 A partial selection fails with `BACKUP_GROUP_PARTIAL`.
+Inspect each row in `result`, including the separate group row when present.
+
+- For an interrupted file capture, check the project row's `files.recovered` and `files.action`. The text summary alone can miss a pending capture.
+- For a backup restore, `restore: true` flags an interrupted operation. Use the [restore journal](backups.md#interrupted-operations) to establish the stage and identity of the affected data.
+
 If the proposed recovery matches your intent, repeat the same command with the same selection and omit `--dry-run`.
 If the preview reports a conflict, resolve it before retrying.
 
 ### When a lock remains
 
-Only use `--unlock` after verifying that the recorded owner has exited.
+Stop any running managed server first. Only use `--unlock` after verifying that the recorded owner has exited.
 It can clear stale locks and update stopped runner records, then **continues with ordinary recovery**.
 It never terminates Java.
-Preview both steps with `crafleet recover --unlock --dry-run`, using the same group filters when applicable.
+Check ownership and preview subsequent recovery with `crafleet recover --unlock --dry-run --json`, using the same group filters when applicable.
+The preview does not list or count locks. An empty recovery plan can still leave a stale lock to clear.
 Run the command without `--dry-run` only if you intend both effects.
 You cannot combine `--unlock` with `--keep-runtime`.
 

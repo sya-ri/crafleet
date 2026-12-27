@@ -1,15 +1,24 @@
 # PostgreSQL backup and recovery
 
-Crafleet supports PostgreSQL 17 and 18 within the same major version. Install the official `pg_dump`, `pg_restore`, and `psql` clients for that server major on the Crafleet host. `command`, `restoreCommand`, and `queryCommand` optionally select those executable paths. Crafleet does not install PostgreSQL, create roles, grant administrative privileges, or depend on Docker.
+When a plugin stores player data in PostgreSQL, restore its database and world from the same snapshot.
+Crafleet restores the archive into a fresh staging database, verifies it and switches names.
+The original database remains on disk with connections disabled.
+
+If a restore has already started, keep writers stopped and go to [interrupted recovery](#interrupted-recovery).
 
 ## Before you begin
 
-- [Register the backup repository](backups.md#register-a-repository) and identify the [recovery group](operations.md#shared-recovery-groups).
-- Check the [database privileges](#database-privileges) for both backup and restore.
-- Ensure that every writer can be stopped before [backup and replacement](#backup-and-replacement).
-- For an existing restore journal, go directly to [interrupted recovery](#interrupted-recovery).
+- Use PostgreSQL **17 or 18**. The source archive, target server and official client tools must share one major version. Plan major upgrades separately.
+- Install `pg_dump`, `pg_restore` and `psql` on the Crafleet host. Check each with `--version`. The optional `command`, `restoreCommand` and `queryCommand` settings select these executables respectively.
+- [Register a backup repository](backups.md#register-a-repository). Allow room for the archive, a pre-restore snapshot and two databases on the PostgreSQL host during replacement.
+- [Group the servers](backups.md#back-up-a-group) if several write to the same database. Identify external writers, connection pools and other sessions that must be drained for the switch.
+
+You supply PostgreSQL, the roles and the extensions. Crafleet does not require Docker or grant administrative privileges.
 
 ## Configuration
+
+In this example, `application` is Crafleet's database ID and `game_data` is the name in PostgreSQL.
+The backup and recovery accounts are separate. Add the `databases` entry to `backup` in `crafleet.yaml`, keeping your project's file selection.
 
 ```yaml
 backup:
@@ -33,51 +42,107 @@ backup:
               maintenanceDatabase: postgres
 ```
 
-The password fields are secret references, never literal passwords. Private temporary password files are removed after each client call. Ambient `PG*` configuration is cleared; credentials and raw client output are omitted from error messages. Outside loopback, configure `sslCa` with a regular CA certificate file; connections use `verify-full` TLS with hostname verification. Hostnames and IPv4/IPv6 addresses are accepted; connection strings and socket paths are not.
+Use a TCP hostname or IPv4/IPv6 address. Connection strings and socket paths are unsupported.
+Outside loopback, set `sslCa` to a regular CA certificate file. With `sslCa`, the client uses `verify-full` TLS and checks the hostname.
+
+Supply passwords by reference to an environment variable or private file.
+Crafleet clears ambient `PG*` settings, removes its temporary password file after each call and withholds credentials and raw client output from errors.
+Without the `restore` block, it reuses the backup account and connects to `postgres` for maintenance.
 
 ### Database privileges
 
-Backup credentials need connection and read access to everything in the dump. The optional `restore` credentials need access to the maintenance database, `CREATEDB`, `CREATE` on the target tablespace (including `pg_default`), and permission to act as the target owner (`SET ROLE`), or superuser privileges. They must also be able to restore all object owners, grants, extensions, tablespaces, and database/role defaults. Missing capabilities fail before switching the original database; Crafleet never grants them automatically. Without `restore`, the backup credentials are used and `postgres` is the maintenance database. The target must already exist, permit connections, and differ from maintenance and template databases. Databases with security labels are rejected because their labels require a separate recovery strategy.
+| Account or resource | Requirements |
+| --- | --- |
+| Backup account | Connect to the target and read every object included in the dump. Keep this account available for the pre-restore backup too. |
+| Recovery account | Connect to the maintenance database. Have `CREATEDB`, `CREATE` on the target tablespace (including `pg_default`) and permission to `SET ROLE` to the target owner, or superuser privileges. |
+| Restored objects | Required roles, tablespaces and extension software must exist. The recovery account must be able to restore ownership, grants, extensions and database/role defaults. |
+| Current target | An existing ordinary database that permits connections and differs from the maintenance and template databases. Security labels require a separate recovery strategy. |
 
-The target's owner, locale/encoding, tablespace, effective connection/create/temporary grants and grantors, connection limit, comment, and database/role settings are retained. Object owners and permissions come from the dump. `pg_restore` warnings also fail verification, including grant warnings that can otherwise accompany exit code zero. Required roles and extension software must already exist on the server. The restore into a fresh staging database uses `--exit-on-error` and a single transaction, so missing dependencies fail before the world is replaced. Major-version upgrades are outside this contract.
+The replacement inherits the target's owner, locale, encoding, tablespace, connection limit, comment and database/role settings.
+It also keeps effective `CONNECT`, `CREATE` and `TEMPORARY` grants with their grantors.
+The dump supplies object owners, permissions and data. Extra tables created since the snapshot disappear from the replacement.
 
 ## Backup and replacement
 
-Shared writers must belong to the same `backup.group`, and all members must be selected. Stop unmanaged writers too. `backup create` stores a custom archive, reads every archive data block with `pg_restore`, and records its hash and source major beside the world and active installation.
+### Save the world and database
+
+Run the examples in a standalone project. For a group, use [the same complete selection](backups.md#back-up-a-group) for each command at the workspace root.
+
+```sh
+crafleet backup plan
+crafleet backup check --repository-only
+```
+
+Check for `application` under **Databases** and the expected world paths under **Selected files after exclusions**.
+The repository check verifies storage access. PostgreSQL authentication, server and client versions are checked during the operation.
+Stop unmanaged writers before starting the cold backup.
 
 ```sh
 crafleet backup create
 crafleet backup list --latest 10
 ```
 
-To restore, choose the intended snapshot, extract it into a separate empty directory and preview the database and world replacement.
+Creation stores a custom archive, reads every archive data block with `pg_restore` and records its hash and source major alongside the world and active installation.
+Record the snapshot ID and verify the expected servers resumed.
+
+### Preview the replacement
+
+Replace `SNAPSHOT_ID` with the chosen snapshot's ID from the list.
+Use a separate empty directory and keep the extraction private.
+This example assumes a single database and no external data roots.
 
 ```sh
-crafleet backup restore <snapshot-id> --to /restore/game
+crafleet backup restore SNAPSHOT_ID --to /restore/game
 crafleet backup apply /restore/game --database application --dry-run
 ```
 
-After checking the preview, apply the same selection with `crafleet backup apply /restore/game --database application`.
-Keep unmanaged writers stopped throughout the operation.
+`--database application` selects the configured database ID. The target name in PostgreSQL is `game_data`.
+Include [all database IDs and external mappings](backups.md#preview-and-apply) in the preview and the actual application.
+Review all file changes, including deletions. Use `--json` if the listing is truncated.
+The preview does not test live database access or guarantee JAR availability.
+
+Stop unmanaged writers and drain sessions before confirming the next command. It replaces operating data, clears pending installations and leaves Java stopped.
+
+```sh
+crafleet backup apply /restore/game --database application
+```
 
 ### Replacement sequence
 
-`backup apply` first verifies the extraction and exact active artifacts, stops the recovery unit, and takes a pre-restore snapshot. PostgreSQL restoration then proceeds as follows:
+Crafleet checks the extraction, exact artifacts and client prerequisites, stops the selected servers and takes a pre-restore snapshot.
+The following phases are recorded in the restore journal.
 
-1. Record the original database name, OID, properties, archive hash, and unique staging/retained names in the existing restore journal.
-2. Create and restore a new staging database, verify ownership and grants, block its new connections, and confirm it has no remaining sessions.
-3. Apply the snapshot's world and active artifacts while Java remains stopped.
-4. Block new connections to the original database and check both databases for sessions and prepared transactions. Existing connections are never forcibly terminated.
-5. From the maintenance database, atomically rename the original to `crafleet_retained_<operation>` and the staging database to the original name. The retained original remains connection-disabled and is never automatically deleted.
-6. Commit active filesystem state, restore the replacement's connection policy, and retain the completed journal under `.crafleet/restore-completed/<installation-id>.json`.
+| Phase | What happens |
+| --- | --- |
+| `planned` | Record the target's name, PostgreSQL object identifier (OID), properties and archive identity. Reserve unique staging and retained names in the journal. |
+| `created`, `restoring` | Identify the new `crafleet_restore_<operation>` database and load the archive with `--exit-on-error` and `--single-transaction`. Even a `pg_restore` warning with exit code zero fails verification. |
+| `ready` | Staging connections are blocked, outstanding sessions have cleared and database properties match. Crafleet applies the world and active artifacts while Java stays stopped. |
+| `blocked` | Block new connections to both databases and check for remaining sessions and prepared transactions. |
+| `switched` | In one transaction, rename the original to `crafleet_retained_<operation>` and the staging database to `game_data`. |
+| `complete` | Commit active filesystem state and restore the replacement's connection policy. Keep the original connection-disabled. |
 
-Extra tables from the current database are absent from the replacement because it began as a fresh database. YAML declarations and pending versions do not determine the restored artifacts. Java never starts automatically; inspect the result, then explicitly use `crafleet start --active`.
+Record the pre-restore snapshot ID. Crafleet retains the completed PostgreSQL restore journal in `.crafleet/restore-completed/<installation-id>.json`.
+Check that `crafleet status` shows Java stopped and that the world and database match the chosen snapshot.
+Launch with `crafleet start --active` and confirm the plugin can read player data before admitting players.
+The original database occupies space until an operator chooses to remove it. Crafleet schedules neither cleanup nor recurring backups.
 
 ## Interrupted recovery
 
-Keep all writers stopped.
-Run `crafleet recover --dry-run`, check the proposed stage and identities, then run `crafleet recover` to continue. Do not remove journals or rename databases manually to clear an error. The journal tracks `planned`, `created`, `restoring`, `ready`, `blocked`, `switched`, and `complete`. Recovery checks database names, OIDs, properties, and archive identity before continuing. A lost acknowledgement after the rename is recognized from the recorded OIDs instead of restoring the database again. Repeating an interrupted archive restore is limited to the verified staging database.
+Keep **all writers stopped**. Preserve the extraction, journal, original and staging databases.
+Check `crafleet status` and `crafleet doctor --json`. Use the journal phase and error code to decide what to resolve before continuing.
 
-If external sessions or prepared transactions remain, new connections stay blocked and recovery waits for the operator to resolve them. No session is killed by Crafleet. If a staging create committed before its identifying comment could be written, Crafleet refuses to reuse or delete that unrecorded database; inspect its identity before choosing a recovery strategy. Changed names, OIDs, grants, or mismatched extraction records also require investigation.
+| Signal | Action |
+| --- | --- |
+| Missing role, extension or grant | Restore the prerequisite. An interrupted archive load can repeat only in the identified staging database. |
+| `DATABASE_CONNECTIONS` | Ask connection owners to drain sessions and resolve prepared transactions. New connections may be blocked. Crafleet never kills sessions. |
+| Lost response during the rename | Let recovery compare the recorded OIDs and names. If the switch already committed, recovery can finish without reloading the archive. |
+| `DATABASE_IDENTITY`, changed grants or mismatched extraction | Investigate the discrepancy first. A staging database created before its identifying comment was recorded cannot be reused or removed automatically. |
 
-For a rollback after new Java has run, use the recorded pre-restore snapshot to recover database, world, and active artifacts together. Re-enabling the retained database alone does not restore application consistency. Retained databases consume space until an operator explicitly decides to remove them. Crafleet adds no automatic cleanup or scheduled backup policy.
+Never rename databases or discard journals to clear an error.
+Run [`crafleet recover --dry-run --json`](recovery.md#preview-ordinary-recovery) with every member selected.
+The preview reports `restore: true` for an interrupted restore.
+Check the phase, names and database OIDs in the restore journal against PostgreSQL before repeating the command without `--dry-run`.
+The preview does not include those details.
+
+If the new Java process has already run, use the recorded pre-restore snapshot to recover the database, world and active artifacts together.
+Re-enabling the retained database alone can put player data and the world out of sync.

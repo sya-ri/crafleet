@@ -1,7 +1,7 @@
 # Capture your first server file
 
 You'll create a disposable Velocity project, save a sample configuration and see how Crafleet distinguishes a saved edit from a change to a running server.
-Use an [installed CLI](../README.md#install) and a scratch directory outside any existing project or workspace.
+Use an [installed CLI](../README.md#install) with a [supported Node.js version](getting-started.md#check-the-host) and a scratch directory outside any existing project or workspace.
 This exercise stays offline and never starts Java.
 
 ## 1. Create a project

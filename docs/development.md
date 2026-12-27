@@ -132,4 +132,22 @@ Generate the terminal demo with `python scripts/generate-readme-demo.py` using P
 
 ## Addon development
 
-The [shared addon development guide](../addons/README.md) covers Java formatting/lint, project configuration, deterministic builds, and runtime verification. `pnpm build:addons` discovers all addon projects and builds their configured Java targets with the pinned JDK 25.0.3. Build addons before installation tests or the CLI, which embeds their checksums. The `Addons` CI job uses the same common entry points. The [console guide](../addons/console/README.md) documents its transport, Paper/Velocity behavior, and compatibility matrix.
+The [shared addon development guide](../addons/README.md) covers Java formatting/lint, project configuration, deterministic builds, and runtime verification. `pnpm build:addons` discovers all addon projects and builds their configured Java targets with the pinned JDK 25.0.3. Build addons before installation tests or the CLI, which embeds their checksums. The `Addons` CI job uses the same common entry points. Read the [console protocol](../addons/console/implementation.md#development-and-protocol) before changing the transport. The [support table](console.md#support) lists eligible servers.
+
+## Use the Crafleet skill
+
+The [Crafleet skill](../skills/crafleet/SKILL.md) guides an AI assistant through project selection, consent, deployment and recovery.
+Install it for the tool you use with one of the following commands.
+
+```sh
+gh skill install sya-ri/crafleet skills/crafleet
+```
+
+With the Skills CLI, use this command instead.
+
+```sh
+npx skills add sya-ri/crafleet --skill crafleet
+```
+
+The skill reads the installed CLI's help to check command availability.
+It does not install the server, accept the Minecraft EULA or grant access to a host.
