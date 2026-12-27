@@ -1,8 +1,7 @@
 # Changelog
 
-Each release links to its installation and upgrade notes.
-Check [deprecations](DEPRECATION.md) for older commands and configuration keys.
-Changes under **Unreleased** may be absent from the installed CLI.
+Changes under **Unreleased** may be missing from your installed CLI.
+For older commands and configuration keys, see [deprecations and replacements](DEPRECATION.md).
 
 ## Unreleased
 

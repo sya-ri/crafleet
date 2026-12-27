@@ -1,9 +1,11 @@
 # Releasing Crafleet
 
-Release only the tarball verified by `release:prepare`; never publish `packages/cli` directly. Publishing requires explicit authorization.
+Publishing requires explicit authorization.
+Publish only the tarball verified by `release:prepare`.
+Never publish `packages/cli` directly.
 
-For publication failures, start with [interrupted publication](#interrupted-publication).
-For a new destination, check the [repository-owner setup](#repository-owner-setup) before tagging.
+On the first release to a new destination, check the [repository protections](#repository-owner-setup) before tagging.
+If a publish command timed out, [check npm for the version](#interrupted-publication) before retrying.
 
 ## Prepare a version
 
@@ -13,13 +15,28 @@ For a new destination, check the [repository-owner setup](#repository-owner-setu
 3. Commit a clean, signed release on `master`, push it, and wait for the full required CI matrix.
 4. Run `pnpm release:prepare`, create the exact `v<version>` tag at that commit, then run `pnpm release:check`.
 
-The helpers require the pinned release signer, inclusion in `origin/master`, matching package/changelog/notes/tag versions, and a receipt matching the commit and tarball size/hash. Changing the authorized signer requires updating `.github/keys/release-signing-key.asc` and both fingerprint checks together.
+The release checks verify the signer, confirm that `origin/master` contains the commit and compare the package, changelog, notes and tag versions.
+The receipt must match the commit and the tarball's size and hash.
+When changing the authorized signer, update `.github/keys/release-signing-key.asc` and both fingerprint checks together.
 
 ## Trusted publishing
 
-With repository protection and npm trust configured, push the immutable version tag. CI runs the required matrix, creates the GitHub release from its tracked notes, publishes and verifies the matching console addon JARs and checksums, then publishes the verified tarball with npm provenance. It requires a protected version tag and the `npm` environment; workflow dispatch does not publish.
+Push the protected version tag once the [repository rules and npm trust](#repository-owner-setup) are in place.
+The [publish job](../.github/workflows/ci.yml) runs only on a protected tag push with `CRAFLEET_NPM_TRUSTED_PUBLISHING=true`.
+A manual workflow run skips publication.
 
-The initial package publication used authenticated local publishing to establish ownership before trusted publishing was configured. For an explicitly authorized local release, authenticate with `npm login --auth-type=web --registry=https://registry.npmjs.org/`, verify the account with `npm whoami`, publish the verified tag and run `scripts/release-addons.mjs` with `GITHUB_REF_NAME=v<version>` and `GITHUB_REPOSITORY=sya-ri/crafleet` before `pnpm release:publish`. The addon helper verifies that the public assets match the checksums embedded in the CLI; it never replaces existing assets. Local provenance is disabled.
+After the required CI jobs pass and the release owner approves the `npm` environment, CI prepares the tarball.
+It creates the GitHub release from the tracked notes, publishes and verifies the console addon JARs and checksums, then publishes the tarball to npm with provenance.
+
+### Local publication
+
+Crafleet's first npm release established package ownership before the project configured trusted publishing.
+Local publication has no provenance. Use this route only for an explicitly authorized local release.
+
+1. Authenticate with `npm login --auth-type=web --registry=https://registry.npmjs.org/` and verify the account with `npm whoami`.
+2. Push the verified tag. Run `node scripts/release-addons.mjs` with `GITHUB_REF_NAME=v<version>` and `GITHUB_REPOSITORY=sya-ri/crafleet`.
+3. Wait for the addon helper to verify the public assets against the checksums embedded in the CLI. It never replaces existing assets.
+4. Run `pnpm release:publish`.
 
 ### Repository-owner setup
 
@@ -46,8 +63,9 @@ Set the variable only after the trust relationship and protections are active. K
 
 ## Interrupted publication
 
-Query npm for the exact version before retrying. A missing terminal response does not prove failure.
+Check the exact version on npm first.
+A publish command can lose its connection after npm has accepted the package.
 
-- **Version exists:** publication is complete. The GitHub addon assets must already be public and verified before npm publication. Inspect them if a later step failed; never replace their bytes.
-- **Version absent after local interruption:** inspect `artifacts/.release-publish.lock` and confirm no npm/Node publisher still owns the operation. Then remove only that stale lock and its matching staged `.release-*.tgz`, run `release:check`, and retry.
-- **Version absent after CI failure:** fix the cause without moving the tag. Recheck npm before rerunning the failed workflow.
+- If the version exists, publication is complete. The public GitHub addon assets should already match the package. Inspect them if a later step failed and never replace their bytes.
+- If a local publish stopped and the version is absent, inspect `artifacts/.release-publish.lock`. Confirm that no npm or Node publisher still owns it. Remove only that stale lock and its matching staged `.release-*.tgz`, run `pnpm release:check` and retry.
+- If CI failed and the version is absent, fix the cause without moving the tag. Recheck npm before rerunning the failed workflow.

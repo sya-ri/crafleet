@@ -1,8 +1,7 @@
 # Contributing to Crafleet
 
-For operating a server, use the [documentation index](docs/README.md).
-For a contribution, start with the setup below and choose the [checks for your change](docs/development.md#checks).
-Publishers should follow the [release procedure](docs/releasing.md).
+For help running a server, see the [operator guides](docs/README.md).
+For a release, follow the [publishing procedure](docs/releasing.md).
 
 ## Get started
 
@@ -13,7 +12,8 @@ pnpm install --frozen-lockfile
 pnpm verify
 ```
 
-`verify` checks formatting, lint, types, architecture, release notes, unit/integration coverage, the build, and an isolated package installation. Real server, database-service, and shell tests are separate; see [test commands](docs/development.md#checks).
+`pnpm verify` builds the addons and CLI, checks the code and release notes, runs unit and integration tests with coverage, and installs the resulting package in a clean directory.
+Changes to server behavior, database backups or shell completion need [additional checks](docs/development.md#checks).
 
 ## Code organization
 
@@ -23,9 +23,13 @@ pnpm verify
 | `@crafleet/adapters` | Filesystems, providers, processes, formats, databases, and restic. |
 | `crafleet` | CLI parsing, presentation, composition, and runner entry point. |
 
-CLI may depend on core and adapters; adapters may depend on core. Core has no direct filesystem, network, environment, or console access. Cross-package imports use public entry points. `check:architecture` enforces these boundaries in source and bundles.
+The CLI can import core and adapters. Adapters can import core.
+Core has no direct access to the filesystem, network, environment or console.
+Use public entry points for cross-package imports.
+`pnpm check:architecture` checks these boundaries in both source and bundles.
 
-ArkType definitions generate the shipped JSON schemas. Keep syntax definitions in one place, separate from normalization, filesystem checks, and cross-field rules.
+ArkType definitions generate the shipped JSON schemas.
+Keep syntax in those definitions and handle normalization, filesystem checks and cross-field rules separately.
 
 ## Style and dependencies
 
@@ -39,18 +43,18 @@ Write documentation and comments in English; preserve intentional Unicode fixtur
 
 ## Documentation and comments
 
-Write for the reader's next decision:
+The README introduces Crafleet and links to the first server setup.
+Put commands, prerequisites, expected results and recovery steps in the operator guides.
+[Starting a server](docs/getting-started.md) shows the output to check after each step.
+[How deployments work](docs/deployments.md) explains why the versions in a project can differ.
 
-- **README:** product overview, first use, and links to task guides.
-- **Operator guides:** commands, prerequisites, outcomes, and relevant recovery steps.
-- **Developer guides:** architecture and procedures; link to tests instead of listing their assertions.
-- **Agent skill:** non-obvious decision rules and task-specific references, loaded only as needed.
-- **Changelog and release notes:** concise history and release-specific upgrade guidance, respectively.
-- **Code comments:** explain why, caller obligations, or an invariant the code cannot express. Omit narration of obvious steps.
+Keep each procedure in one place and link new pages from the [documentation index](docs/README.md).
+Developer guides explain the architecture and how to make a change.
+Link to tests for the individual assertions.
+Keep project-specific decisions in the agent skill and load its references by task.
 
-Keep each detailed explanation in one canonical location.
-Link new pages from the [documentation index](docs/README.md).
-Use [the first server walkthrough](docs/getting-started.md) as a model for steps with observable results and the [deployment model](docs/deployments.md) for explanations of how the pieces fit together.
+Summarize user-visible changes in the changelog and put version-specific upgrade steps in the release notes.
+In code, comment on the reason for a choice or a caller obligation that the implementation leaves implicit.
 
 Edit root documents and [rebuild their tracked package mirrors](docs/development.md#distribution-assets).
 Preserve licenses, source attribution, lint directives and comments used as fixture data.

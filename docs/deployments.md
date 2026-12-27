@@ -1,31 +1,25 @@
 # How changes reach a server
 
-A plugin check can say **up to date** while players are still using the previous version.
-The check compares the provider's release with the project's lock.
-The server keeps running the installation it started with until a deployment and a new launch bring those versions together.
-
-This separation lets an operator download and verify an update during the day, then spend the maintenance window on shutdown, backup, placement and startup.
+`crafleet plugins check` can say **up to date** while players are still using the previous version.
+It compares the provider's release with the project's lock. Java keeps using the JARs it loaded at startup.
+You can download and verify a new build while players are online, then [restart during maintenance](operations.md#choose-a-deployment-window).
 
 ## Four views of a project
 
-| View | Question it answers | Evidence |
-| --- | --- | --- |
-| Desired | Which sources, launch options and saved files did the operator choose? | `crafleet.yaml` and `files/` |
-| Locked | Which exact artifacts did Crafleet resolve for the declarations? | The project's entry in `crafleet-lock.yaml`, including versions and SHA-256 hashes |
-| Pending | What installation is prepared for the next deployment? | The pending ID in `crafleet deploy plan` and the pending versions in `crafleet plugins` and `crafleet server` |
-| Active | What installation has Crafleet deployed to disk? | The active ID in `crafleet deploy plan` and the active versions in the two inventories |
+| State | Where to look |
+| --- | --- |
+| Desired | `crafleet.yaml` specifies sources and launch options. [Saved files](getting-started.md#project-layout) live in `files/`. |
+| Locked | The project's entry in `crafleet-lock.yaml` records the exact versions and SHA-256 hashes. |
+| Pending | `Pending installation` in `crafleet deploy plan` identifies the build and files prepared for the next deployment. |
+| Active | `Active installation` in the plan identifies the installation on disk, even when Java is stopped. |
 
-For a running server, there is one more question. **Which installation launched this Java process?**
-The runner reports that ID in `crafleet status --json` as `activeId`.
-A stopped server can still have an active installation on disk.
-A running server can report a different ID after a [live settings change](#why-a-running-server-can-still-use-old-settings).
-
-The [project layout](getting-started.md#project-layout) explains which inputs can travel through Git and which records stay on the host.
+Run `crafleet plugins` or `crafleet server` to compare locked, pending and active versions side by side.
+For a running server, `activeId` in `crafleet status --json` identifies the installation that launched Java.
+After a [live settings change](#why-a-running-server-can-still-use-old-settings), that ID can differ from the active ID on disk.
 
 ## Why the versions can differ
 
-Imagine a project with one plugin, Example. Version 1.0 is running when the provider publishes 2.0.
-Each row shows the plugin version after a successful operation on that project.
+The server is running Example 1.0 when the plugin's author publishes 2.0.
 
 | Operation | Locked | Pending | Active on disk | Loaded at launch |
 | --- | --- | --- | --- | --- |
@@ -34,64 +28,47 @@ Each row shows the plugin version after a successful operation on that project.
 | `restart --active` defers the update | 2.0 | 2.0 | 1.0 | 1.0 |
 | `restart` applies it | 2.0 | — | 2.0 | 2.0 |
 
-After the second row, another check can already say **up to date**.
-The comparison uses the resolved source in the lock, including the provider's version or build.
-Crafleet treats provider versions as labels. An available update means the eligible source differs from the lock or the lock entry is missing.
-It makes no promise about numerical order or compatibility with a particular world.
+As soon as `plugins update Example` locks 2.0, a second check can say **up to date**.
+Only the final restart in this example loads 2.0.
+
+An update is available when the eligible source differs from the locked source or the lock entry is missing.
+Providers can use arbitrary version labels. Check the release notes to confirm that the build is newer and compatible with your world.
 
 ### Why another install can bring an update back
 
-Each project has room for one pending installation.
-Preparation considers the whole project, including managed files, even when the command names one plugin.
-The plugin selector controls which existing resolution to refresh.
-Other declarations that changed since the last install can also affect the result.
+If you run `deploy discard` just after `plugins update Example`, the pending installation disappears.
+The declaration stays in place and the lock still pins 2.0. The next `install` can prepare 2.0 again while 1.0 remains active.
 
-An ordinary `install` reuses a matching request's locked artifact, even if the declaration originally asked for `latest`.
-A provider publishing a new build does not itself rewrite the lock.
-An explicit update requests a fresh resolution.
-For a local JAR, this distinction lets a build directory change without silently replacing a deployed plugin.
+`install` reuses the locked artifact as long as the request still matches, even for `latest`.
+Publishing another build or rebuilding a local JAR at the same path leaves that choice intact until you request an update.
 
-`deploy discard` clears the pending installation and leaves the desired inputs and lock intact.
-In the example, discarding after the second row leaves 2.0 locked and 1.0 active.
-A later install can therefore prepare 2.0 again.
+Each project can have at most one pending installation. Naming a plugin in `plugins update` tells Crafleet which artifact to refresh.
+It still prepares the entire project, so other edits to declarations or managed files can go live at the same restart.
 
 ### Why a pending ID can stay the same
 
-Crafleet compares the resolved lock, server and Java settings, secret references and managed file contents with the active installation.
-When they match, there is nothing to deploy.
-When they match an existing pending installation instead, Crafleet can keep its ID and refresh the file observations used to detect later edits.
-A repeated ID alone cannot tell you whether runtime files changed between preparations.
+Crafleet compares the lock, server and Java settings, secret references and managed file contents.
+If they match the active installation, there is nothing to deploy.
+If they match the pending installation, Crafleet keeps its ID and records the latest file contents or hashes to detect later edits.
+To see changes on disk, [compare the files](files.md#review-differences).
 
 ## What happens during a restart
 
-For a standalone project with a pending update, Crafleet first checks the selected installation, Java, the existing JARs, runtime space and any required backup destination.
-It obtains missing artifacts before requesting a graceful shutdown.
-After Java exits, it rechecks managed files, takes the configured cold backup, places the prepared files and records the new active installation.
-It then starts Java and waits for readiness.
+For a standalone project with a pending update, `crafleet restart` proceeds in four stages.
 
-The point of failure matters.
+1. **Before shutdown**, Crafleet checks Java, the selected installation, existing JARs, free space and any required backup destination. It fetches missing artifacts. If a check fails, the old server can still be running.
+2. **After Java exits**, Crafleet rechecks managed files and takes a cold backup if configured. A conflict or backup failure leaves the server stopped with the update still pending.
+3. **During deployment**, Crafleet writes the prepared files and records the new active installation. If interrupted, [recovery](recovery.md) uses the journal to undo incomplete writes or finish recording the installation.
+4. **At startup**, Crafleet launches Java and waits for the server to become ready. Even if startup fails, a plugin may already have migrated a world or database. Replacing one JAR cannot undo those writes.
 
-- A failed prerequisite check can leave the old server running.
-- A file conflict or backup failure after shutdown leaves the server stopped with the update unapplied.
-- An interruption during placement leaves a journal. [Recovery](recovery.md) can undo incomplete writes or finish recording a deployment that already reached its applied phase.
-- Java can fail to become ready after the new installation becomes active. A plugin may already have migrated a world or database by then. Replacing one JAR cannot undo those writes.
-
-Without `backup.repository`, the automatic snapshot step is skipped.
-A configured repository protects existing data during ordinary updates, but simply relaunching the active installation skips this step.
-[Explicit snapshots](backups.md#create-a-cold-backup) are independent of deployment.
-Shared writers need a [recovery group](workspaces.md#shared-recovery-groups) so their files and databases can be restored together.
+The automatic snapshot requires `backup.repository` and an update over existing data. Relaunching the active installation skips it.
+You can [take a snapshot separately](backups.md#create-a-cold-backup). Servers that share data need a [recovery group](workspaces.md#shared-recovery-groups) to restore it together.
 
 ## Why a running server can still use old settings
 
-Consider a plugin that reads its greeting only at startup.
-A live deployment can write a new greeting to disk and advance the active ID while the plugin continues to send the old greeting.
-The same process can even write its old value back during a save.
-The deployment plan reports activation as `unconfirmed` because Crafleet cannot observe the plugin's in-memory settings.
-That remains true after a manual reload.
+A plugin that reads its greeting at startup can keep sending the old greeting after a [live settings deployment](operations.md#running-settings-deployment).
+The file and the active ID have changed on disk, but the plugin can still write the old greeting back during a save.
+The plan reports activation as `unconfirmed` even after a manual reload because Crafleet cannot inspect the settings in Java's memory.
 
-The same boundary applies in the other direction.
-[Capturing a file](files.md) saves what the server has written to disk.
-It cannot include unsaved changes held by Java.
-The private copies retained for a live deployment cover only the affected settings, so they cannot replace a world or database backup.
-
-For the operational choices, see [when to deploy an update](operations.md#choose-a-deployment-window) and [how to apply settings while running](operations.md#running-settings-deployment).
+[Capture](files.md) reads only what Java has written to disk. The private copies saved during a live deployment cover only the affected settings.
+To recover a world and database together, use a [cold backup](backups.md#create-a-cold-backup).

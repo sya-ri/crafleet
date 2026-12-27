@@ -1,6 +1,8 @@
 # Development checks
 
-Use the pinned project toolchain from [CONTRIBUTING.md](../CONTRIBUTING.md). The published CLI supports Node.js 24–26; development requires 24.11.1 or later. CI separately tests the packaged runtime on 24.0.0.
+[Set up the repository](../CONTRIBUTING.md#get-started) with the pinned tools.
+Development needs Node.js 24.11.1 or later in the supported 24–26 range.
+CI also tests the packaged CLI on Node.js 24.0.0.
 
 ## Checks
 
@@ -25,30 +27,52 @@ The [real-server](#real-servers), [database and shell](#database-and-shell-check
 | `pnpm test:e2e` | Real Paper and Velocity; requires fixture setup and Paper consent. |
 | `pnpm test:completion` | Real shell completion against the built CLI. |
 
-Integration tests use temporary files, HTTP servers, and subprocesses. Fault injection supplements real server/database tests. Coverage includes unimported production code: core needs 95% lines/90% branches; overall needs 90% lines/85% branches.
+Integration tests use temporary files, HTTP servers and subprocesses.
+They inject faults that can be hard to reproduce with a real server or database.
+Coverage includes unimported production code.
+The minimum is 95% of lines and 90% of branches in core, and 90% of lines and 85% of branches overall.
 
 ## CLI output snapshots
 
-[CLI snapshots](../tests/integration/snapshots/cli) cover help for every registered command, including the shell completion entry point. They also cover displayed results for workspace status and update reports, deployment and lifecycle previews, managed files, artifact changes, addons, backup operations, shell completion, and command errors. Fixtures use fixed PIDs and backup data. The workspace inventory stores project paths relative to the fixture root, and the tool preview and addon catalog use placeholders for the home directory and release version.
-
-Run the first command to compare against the saved files. Use `--update` after an intentional output change.
+The [saved output](../tests/integration/snapshots/cli) includes help for each command, shell completion, status and update reports, previews, backup results and command errors.
+Compare the current CLI against those files after a change.
 
 ```sh
 pnpm exec vitest run -t "CLI output snapshots"
+```
+
+If the output changed intentionally, update the snapshots and review the diff.
+
+```sh
 pnpm exec vitest run -t "CLI output snapshots" --update
 ```
 
-Review the file diffs before committing the updated expectations.
+A snapshot should look the same on another machine.
+Fixtures use fixed PIDs and backup data, paths relative to the workspace fixture and placeholders for the home directory and release version.
 
 ## Configuration benchmarks
 
-`pnpm bench:config` measures validation, secret injection, and tokenization with generated 12,000-entry YAML files, including the phase ordering used when applying multiple files. Fixtures contain no server data. These measure in-memory configuration work, not disk I/O, backups, or Java startup; normal tests have no timing thresholds.
+Both benchmarks use generated files and leave your server data alone.
+Use the same machine and toolchain for the before and after runs.
+Compare medians for each case. Ordinary tests have no timing thresholds.
 
-`pnpm bench:config-io` measures `NodeConfigManager.diff()` against generated base/runtime trees with a registered fixture secret: 64 small YAML files, four 12,000-entry YAML files, and 16 binary files of 8 MiB each. File inspection and retained-object verification overlap at most four reads per operation; YAML parsing still runs on the main thread. Results retain path order, and failures drain active reads before returning. Writes and journal commits remain sequential. The benchmark prints the peak RSS of the benchmark worker, including fixture setup and all cases, and removes its temporary files afterward. Filesystem caching and storage speed affect these results; they do not measure full server startup.
+- `pnpm bench:config` measures in-memory validation, secret injection and tokenization for 12,000-entry YAML files, including the order of operations when applying several files.
+- `pnpm bench:config-io` measures `NodeConfigManager.diff()` against temporary base and runtime directories. The fixture has one registered secret, 64 small YAML files, four 12,000-entry YAML files and 16 binary files of 8 MiB each.
 
-Managed-file inspection also reuses successful validation when both merge sides are identical and when public text needs no secret substitution. Changed bytes, paths, formats, secret values, or protected token locations still require their existing checks. The standalone format merger continues to validate identical documents.
+The I/O benchmark reports peak resident memory for the entire worker, including setup and all cases, then removes the temporary files.
+Storage speed and filesystem caching affect these measurements.
+Neither benchmark includes backups or Java startup.
 
-Save results before and after changing the implementation, then compare the reported medians on the same machine and toolchain:
+Each operation overlaps up to four reads for inspection and retained-object checks.
+YAML parsing runs on the main thread.
+Results stay in path order, and failed operations wait for active reads to finish.
+Writes and journal commits run in sequence.
+
+Managed-file inspection can reuse a successful check for identical merge inputs or public text that needs no secret substitution.
+Changes to bytes, paths, formats, secret values or protected token locations require fresh checks.
+The standalone merger validates even identical documents.
+
+Run each `before` command on the original code and its `after` counterpart on the change.
 
 ```sh
 pnpm bench:config --reporter=json --outputFile .test-tmp/config-before.json
@@ -61,9 +85,19 @@ pnpm bench:config-io --reporter=json --outputFile .test-tmp/config-io-after.json
 
 CI runs on pull requests, pushes to `master` or `v*` tags, and manual dispatches. Quality checks and coverage gates run on Node.js 24.11.1; every supported development Node version runs unit/integration tests, build, and package verification.
 
-Integration tests run independently of real server E2E. Windows splits files across two runners (`--shard=1/2` and `--shard=2/2`), with `--no-file-parallelism` inside each shard to avoid starving PowerShell ACL helpers. Tests still exercise concurrent operations internally. Linux and macOS each run the full integration suite. `All supported environments` requires every shard and the platform, database, and shell checks in [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+Windows runs the integration suite in two shards (`--shard=1/2` and `--shard=2/2`).
+Each shard uses `--no-file-parallelism` to keep PowerShell ACL helpers responsive.
+Individual tests still exercise concurrent operations.
+Linux and macOS each run the full suite.
+Real-server tests run separately.
 
-The fixture download cache (`artifacts/fixtures/cache`) is keyed by OS, architecture, and both fixture locks. Restored downloads are checked against locked hashes and sizes; missing artifacts are downloaded, and plugins are rebuilt with reproducibility checks every run. Generated manifests, compiled plugins, and mutable test data are not cached. Keep actions, images, and fixtures pinned.
+The [CI workflow](../.github/workflows/ci.yml) lists the shards, platform checks, databases and shells required by `All supported environments`.
+
+CI caches downloads in `artifacts/fixtures/cache` by OS, architecture and both fixture locks.
+It checks restored files against the locked hashes and sizes and downloads anything missing.
+Each run rebuilds the plugins and checks reproducibility.
+Generated manifests, compiled plugins and mutable test data stay out of the cache.
+Keep actions, images and fixtures pinned.
 
 ## Real servers
 
@@ -75,16 +109,26 @@ pnpm build
 pnpm test:package
 ```
 
-Read and accept the [Minecraft EULA](https://www.minecraft.net/eula) before setting `CRAFLEET_E2E_EULA=true`. The harness never grants consent; missing consent or Java fails instead of skipping. In a shell with that explicit test consent:
+Set `CRAFLEET_E2E_EULA=true` only after reading and accepting the [Minecraft EULA](https://www.minecraft.net/eula).
+Only an administrator who has accepted it may set the CI variable.
+The harness fails if Java or the required consent is missing.
+With consent set in your shell, run the tests against the verified tarball.
 
 ```sh
 CRAFLEET_VERSION="$(node -p "require('./packages/cli/package.json').version")"
 CRAFLEET_E2E_PACKAGE="artifacts/crafleet-${CRAFLEET_VERSION}.tgz" pnpm test:e2e
 ```
 
-In PowerShell, set `$env:CRAFLEET_E2E_PACKAGE` to the tarball path and run `pnpm test:e2e`; remove test environment variables afterward. The package is installed outside the repository without workspace links. See the [fixture guide](../tests/fixtures/README.md) for JDK selection, fault controls, and lock updates.
+In PowerShell, set `$env:CRAFLEET_E2E_PACKAGE` to the tarball path and run `pnpm test:e2e`.
+Remove the test environment variables afterward.
+The harness installs the package outside the repository without workspace links.
+See the [fixture guide](../tests/fixtures/README.md) for JDK selection, fault controls and lock updates.
 
-Use isolated projects, ports, homes, and databases. Cleanup must confirm shutdown before removing owned data. Failed runs retain `.test-tmp/real-e2e-*/`; `CRAFLEET_E2E_KEEP=true` retains successful runs too. Upload only redacted `diagnostics/` and coverage, never raw worlds, configuration, databases, or repositories. CI's EULA variable must be set by an administrator who accepted it.
+Isolate test projects, ports, homes and databases.
+Confirm shutdown before deleting test data.
+Failed runs keep `.test-tmp/real-e2e-*/`.
+Set `CRAFLEET_E2E_KEEP=true` to keep successful runs too.
+Upload only redacted `diagnostics/` and coverage. Keep raw worlds, configuration, databases and repositories private.
 
 ## Database and shell checks
 
@@ -132,22 +176,28 @@ Generate the terminal demo with `python scripts/generate-readme-demo.py` using P
 
 ## Addon development
 
-The [shared addon development guide](../addons/README.md) covers Java formatting/lint, project configuration, deterministic builds, and runtime verification. `pnpm build:addons` discovers all addon projects and builds their configured Java targets with the pinned JDK 25.0.3. Build addons before installation tests or the CLI, which embeds their checksums. The `Addons` CI job uses the same common entry points. Read the [console protocol](../addons/console/implementation.md#development-and-protocol) before changing the transport. The [support table](console.md#support) lists eligible servers.
+Run `pnpm build:addons` before installation tests or a CLI build.
+It compiles each project's Java targets with the pinned JDK 25.0.3.
+The CLI embeds the resulting JAR checksums.
+
+The [addon development guide](../addons/README.md) covers formatting, lint, reproducible builds and the runtime checks used by the `Addons` CI job.
+For console changes, check the [protocol](../addons/console/implementation.md#development-and-protocol) and [supported servers](console.md#support).
 
 ## Use the Crafleet skill
 
-The [Crafleet skill](../skills/crafleet/SKILL.md) guides an AI assistant through project selection, consent, deployment and recovery.
-Install it for the tool you use with one of the following commands.
+The [Crafleet skill](../skills/crafleet/SKILL.md) helps an AI assistant select a project, check consent and recover interrupted operations.
+
+It checks available commands against the installed CLI's help.
+Installing the skill does not install a server, accept the Minecraft EULA or grant access to a host.
+
+### GitHub CLI
 
 ```sh
 gh skill install sya-ri/crafleet skills/crafleet
 ```
 
-With the Skills CLI, use this command instead.
+### Skills CLI
 
 ```sh
 npx skills add sya-ri/crafleet --skill crafleet
 ```
-
-The skill reads the installed CLI's help to check command availability.
-It does not install the server, accept the Minecraft EULA or grant access to a host.

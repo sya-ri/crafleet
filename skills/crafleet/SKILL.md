@@ -6,18 +6,35 @@ license: MIT
 
 # Crafleet
 
-Run the CLI on the server host. Locate `crafleet.yaml` or `crafleet-workspace.yaml` and select the authorized projects explicitly with `-C`, `--filter`, or `-r`.
+Run the CLI on the server host.
+Locate `crafleet.yaml` or `crafleet-workspace.yaml` and select the authorized projects explicitly with `-C`, `--filter` or `-r`.
+
+## Before changing a server
+
+Compare `status`, `validate` and `deploy plan`.
+Use JSON results for automation, `--help --json` for the installed version's options and supported dry runs for previews.
+`doctor --json` is read-only. Interactive `doctor` may offer to install shell completion.
+
+A direct request authorizes the specified operation, including its stated downtime or restoration.
+Ask only about consequential actions outside that scope.
+Never infer fresh Minecraft EULA acceptance or add `--yes` to suppress an unknown prompt.
 
 ## Working model
 
-- Declarations, the lock, and saved `files/` content describe the desired installation.
-- `install` and artifact changes prepare **pending**; they do not replace running JARs.
-- `start`, `run`, and `restart` can apply pending after checks and an update backup when configured. Omitting `backup.repository` skips automatic backups; configured backup failures block deployment. `--active` uses the deployed installation.
-- `stop` persists stopped intent. `supervise` respects that intent and maintenance; its own shutdown preserves intent for the next host start.
-- Untracking can run live. Tracking, capture, resolution and migration need `--force` while running; reads can miss unsaved data or cross-file consistency. Check legacy migration before using `files` on a `config/` project.
-- Running `deploy apply --force` supports structured text settings only with unchanged JARs/launch settings. It retains setting preimages instead of a cold backup and never stops or reloads Java. Disk deployment does not confirm runtime activation. See the recovery reference before use.
+- `crafleet.yaml` and saved `files/` describe the desired installation. The lock pins the resolved artifacts.
+- `install` and artifact changes prepare a pending installation. Running JARs stay in place.
+- `start`, `run` and `restart` can apply pending changes. Use `--active` to launch what is already deployed. Automatic update backups require `backup.repository`. A configured backup failure blocks deployment.
+- `stop` records that the server should stay stopped. `supervise` respects that intent and waits during maintenance. Shutting down the supervisor preserves intent for its next start.
+- Before tracking a legacy `config/` project, check the migration steps. With Java running, untracking is allowed but tracking, capture, resolution and migration require `--force`. Live reads can miss unsaved changes or span inconsistent file versions.
 
-## Load only the relevant reference
+Before applying settings to a running server, read [deployment and downtime](references/safety-and-recovery.md#deployment-and-downtime).
+Live `deploy apply --force` accepts only structured settings with unchanged JARs and launch settings.
+It saves the previous settings in place of a cold backup and leaves Java running.
+The new files on disk may still need a restart or a supported reload.
+
+## Task references
+
+Load only the reference needed for the operation.
 
 | Task | Reference |
 | --- | --- |
@@ -27,10 +44,9 @@ Run the CLI on the server host. Locate `crafleet.yaml` or `crafleet-workspace.ya
 | Interrupted operation or a stale lock | [Recovery](references/safety-and-recovery.md#interrupted-operations) |
 | Restore or prune | [Repository checks](references/safety-and-recovery.md#files-and-repositories) and [database recovery](references/safety-and-recovery.md#databases) |
 
-Use installed `--help --json` when versions differ. Inspect `status` and `validate`; use JSON results for automation and supported dry runs for previews. Interactive `doctor` may offer shell completion setup; `doctor --json` is read-only.
+Let Crafleet manage locks, journals, installations, JARs and backup metadata.
+SSH connections, Java installation, OS services and Git operations are separate tasks.
 
-A direct request authorizes the specified operation, including its stated downtime or restoration. Ask only for consequential actions outside that scope. Never infer fresh Minecraft EULA acceptance or add `--yes` merely to suppress an unknown prompt.
-
-Use Crafleet commands for locks, journals, active/pending state, JARs, and backup metadata. SSH connections, Java installation, OS services, and Git operations are separate tasks.
-
-Report the selected projects, relevant process/active/pending outcome, snapshot IDs, and unresolved errors. Keep error codes and recovery hints; do not report an intermediate command or dry run as completion.
+Report the selected projects, process state, active and pending installations, snapshot IDs and unresolved errors.
+Preserve error codes and recovery hints.
+Distinguish a preview or a submitted command from a verified outcome.

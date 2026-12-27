@@ -1,14 +1,13 @@
 # Automation contract
 
-Use `--json` for machine-readable stdout. Keep stderr separate so that a deprecation warning cannot corrupt the input to your parser.
-Human tables, progress text and completion suggestions can change with terminal width, settings and CLI version.
+Run scripts with `--json` and parse stdout separately from stderr, where Crafleet writes deprecation warnings.
+Tables, progress messages and completion suggestions vary with terminal width, settings and CLI version.
 
-| Invocation with `--json` | Stdout | When to evaluate the outcome |
-| --- | --- | --- |
-| A finite command, including `logs` without `--follow` | One JSON document | After the process exits |
-| A dry run, including `run --dry-run` | One JSON document | After the preview exits |
-| `logs --follow`, `run`, `supervise` | Newline-delimited JSON (NDJSON) | After the final result or an error and process exit |
-| [`console`](#json-console-sessions) | NDJSON in both directions | Per request, then for the entire session |
+| Invocation with `--json` | How to read the response |
+| --- | --- |
+| Finite commands such as `logs` without `--follow`, plus all dry runs (even `run --dry-run`) | Read one JSON document and check the exit code. |
+| `logs --follow`, `run`, `supervise` | Read [newline-delimited JSON (NDJSON)](#read-a-stream) until the final result or error, then check the exit code. |
+| [`console`](#json-console-sessions) | Send and receive NDJSON. Check each command reply as well as the session result and exit code. |
 
 ## Inspect the installed CLI
 
@@ -18,13 +17,12 @@ crafleet deploy apply --help --json
 crafleet recover --help --json
 ```
 
-The first command returns the installed CLI version in `result.version`.
-Help returns human-readable `help` and a structured `result` containing the command, usage, description, arguments, options, subcommands (`commands`) and policy.
-For example, check for an option named `keepRuntime` in `result.options` before offering `recover --keep-runtime`.
-The option's `flags` field gives the actual spelling.
+`--version` returns the installed version in `result.version`.
+To check for a particular feature, inspect that command's `--help --json` result.
+For example, a client offering `recover --keep-runtime` can look for `name: "keepRuntime"` in `result.options` and read the flag spelling from `flags`.
 
-An executable command's `result.policy` describes how to invoke it.
-For example, `deploy apply` reports the following policy.
+Help includes a display string (`help`) and a structured `result` with the command, usage, description, arguments, options, subcommands (`commands`) and policy.
+The `result.policy` for `deploy apply` tells a client that the command can change several projects and needs complete groups.
 
 ```json
 {
@@ -49,13 +47,11 @@ Common flags work before or after subcommands. Place them before the `--` end-of
 
 ## Select the target
 
-Use `-C` for a project directory, repeated `--filter` options for matching project names or workspace-relative paths, or `-r` for all members.
-At a workspace root, multi-project read commands such as `status` can default to all projects.
-JSON, CI, non-terminal and `--yes` invocations never open the project picker.
-Missing required selections fail instead. See [workspace selection](workspaces.md#select-projects).
+Select a project directory with `-C`, match names or workspace paths with repeated `--filter` options, or select all members with `-r`.
+At a workspace root without its own project, multi-project reads such as `status` default to all projects.
+When a [selection](workspaces.md#select-projects) is required, JSON, CI, non-terminal and `--yes` invocations fail with `INPUT_REQUIRED` instead of opening the picker.
 
-The shape of a status result depends on how you selected the target.
-For example, `crafleet -C servers/lobby status --json` can report a project that has never started.
+The selection changes the shape of `result`. For a project that has never started, `crafleet -C servers/lobby status --json` returns one object.
 
 ```json
 {"ok":true,"result":{"status":"stopped","intent":null}}
@@ -67,21 +63,18 @@ At the workspace root, `crafleet --filter lobby status --json` returns an array 
 {"ok":true,"result":[{"project":"lobby","status":"stopped","intent":null}]}
 ```
 
-An inspection can succeed while the server is stopped or its state is `unknown`.
-Check `status` for the observed process state and `intent` for the supervisor's desired state.
-For a running server, `activeId` identifies the installation used at launch.
-Compare it with `active` in the matching [deployment plan](deployments.md) when checking a rollout.
+Both replies are successful even though the server is stopped. The same is possible for `unknown`.
+`status` reports the observed process state and `intent` the state the supervisor should maintain.
+To verify a rollout, compare the running server's launch ID (`activeId`) with `active` in its [deployment plan](deployments.md).
 
 ## Results and exit codes
 
-A successful document contains `ok: true` and a command-specific `result`, which can be null.
-A failure contains `ok: false` and an `error` with `code`, `message` and optional `hint`.
+**Require both exit code 0 and `ok: true`.** Then check the command-specific `result`, which can be null.
+On failure, `ok` is false and `error` contains `code`, `message` and an optional `hint`.
 Usage, missing-input and confirmation errors can include the command description in `error.input`.
-Branch on codes and accept additional fields.
+Branch on `error.code` and allow extra fields.
 
-**Require both exit code 0 and `ok: true`.** Then inspect the result for the condition your job needs.
-This Node.js example runs on Linux or macOS with `crafleet` on `PATH`.
-It succeeds only when a single, explicitly selected server reports `running`.
+This Node.js check succeeds only when the lobby reports `running`. It assumes Linux or macOS with `crafleet` on `PATH`.
 
 ```js
 import { spawnSync } from "node:child_process"
@@ -102,77 +95,70 @@ if (cli.status !== 0 || reply.ok !== true) {
 }
 ```
 
-| Exit code | Meaning | Response |
-| --- | --- | --- |
-| 0 | Command succeeded | Check the requested state, including any skipped targets. |
-| 1 | Execution failure | Inspect the error and actual server state before retrying. |
-| 2 | Invalid arguments, missing input or rejected requests | Check `error.input`, command help or individual console replies. |
-| 3 | A prerequisite, safety check or operation failed | Inspect diagnostics and resolve the specific failure. |
-| 4 | Partial failure or recovery required | Identify affected projects and [check recovery state](recovery.md) before retrying. |
-| 130 | Operation cancelled | Check what completed before cancellation. |
+| Exit code | Meaning for a script |
+| --- | --- |
+| 0 | The command succeeded. Some targets may still have been skipped. |
+| 1 | Execution failed. Check the error and server state before retrying. |
+| 2 | Invalid arguments, missing input or a rejected request. Look at `error.input`, command help or individual console replies. |
+| 3 | A prerequisite, safety check or operation failed. The error code or diagnostics identify the cause. |
+| 4 | Some targets failed or an operation needs [recovery](recovery.md). Check each affected project before retrying. |
+| 130 | The command was cancelled. Earlier changes can still have taken effect. |
 
 ### Preserve partial results and warnings
 
-A failed check can return both `error` and `result`.
-For example, `doctor --json` can exit 3 with `CHECK_FAILED` and retain the diagnostic lists.
+`doctor --json` can exit 3 with `CHECK_FAILED` and still return diagnostic lists in `result`.
 A diagnostic with status `fail`, or `unknown` with `required: true`, fails the check.
 A skipped backup repository means automatic backups are disabled.
 
-A multi-project operation can continue after one independent project or group fails.
-For `PARTIAL_FAILURE`, inspect the per-target results. A failed entry identifies a `project` or `group` alongside `ok: false`, `code` and `message`.
-Do not replay a successful restart just because a second project failed.
-Cancellation can end a batch before later projects run.
+A multi-project operation can continue after an independent project or group fails, while cancellation can leave later projects untouched.
+For `PARTIAL_FAILURE`, find the entries with `ok: false`. Each gives a `project` or `group`, a `code` and a `message`.
+For example, if only one of two independent restarts failed, retry just that project after checking its state.
 
-Success and failure envelopes can both carry `warnings`, an array of objects with `code`, `message` and optional `target`.
-Preserve live capture, migration and deployment warnings with the affected operation.
-A missing or truncated response leaves the outcome uncertain. Query state before resubmitting a change.
+Successes and failures can both include `warnings`, an array of objects with `code`, `message` and optional `target`.
+Save live capture, migration and deployment warnings with the affected operation.
+If the response is missing or truncated, query state before resubmitting a change.
 
 ## Consent and previews
 
 - `--json` suppresses prompts. Supply required inputs explicitly, including plugin sources for `plugins add`.
 - `--yes` confirms the requested operation. It cannot select targets, supply missing values or bypass safety checks.
 - **Paper `init`, `start`, `run` and `restart` can record fresh [Minecraft EULA](https://www.minecraft.net/eula) consent with `--yes`.** Use the flag only after explicit agreement. CI, JSON and noninteractive runs cannot prompt for fresh consent. Dry runs never record it. `install` and `deploy apply` do not accept it.
-- `--force` has command-specific consequences. On live file operations it acknowledges the consistency risks. On a running `deploy apply` it skips the cold backup for eligible settings. On `stop` it requests forced termination. It does not supply `--yes`.
+- `--force` acknowledges consistency risks for live file operations. With `deploy apply` on a running server, it permits a settings-only deployment without a cold backup. With `stop`, it requests forced termination. Confirmation with `--yes` is separate.
 - `doctor --json`, `doctor --dry-run` and `doctor --yes` leave shell settings alone. Use `completion install <shell> --yes` for an explicitly authorized noninteractive installation.
 
-A dry run previews the requested operation. For example, `install --dry-run` can list unresolved artifacts without downloading them, and `restart --dry-run` shows a deployment plan without exercising shutdown, backup or readiness.
+`install --dry-run` can list unresolved artifacts without downloading them. `restart --dry-run` shows a deployment plan without testing shutdown, backup or readiness.
 An online catalog search can still contact a provider during a preview.
 `--offline` prevents artifact-provider requests. Required [artifacts and backup tools](operations.md#check-the-cache-before-offline-maintenance) and repository access must still be available.
 
 ## Read a stream
 
-Parse one complete JSON object per line, even when a read returns several records or splits a UTF-8 character.
-A log record has `event: "log"` and `text`. One record may contain multiple log lines.
-Log text can contain terminal formatting. Treat it as data when displaying it elsewhere.
+Decode UTF-8 across reads and buffer incomplete lines. Each complete line contains one JSON object.
+For `event: "log"`, the `text` field can contain several log lines and terminal formatting. Escape it for the destination before displaying it.
 
 A completed stream emits `event: "result"` with the usual result envelope.
 An error can instead arrive as a failure envelope with no `event`, including before the first log.
 A quiet `supervise` process may produce no records until it exits.
 
-Interrupts have different consequences.
-Detaching from `logs --follow` or `console` leaves Java alone.
-Interrupting `run` requests shutdown. Stopping [supervision](operations.md#supervision) gracefully stops Java while preserving the recorded intent.
+Ctrl-C detaches from `logs --follow` or `console` and leaves Java running. In `run`, it requests shutdown.
+Stopping [supervision](operations.md#supervision) gracefully stops Java while preserving the recorded intent.
 
 ## JSON console sessions
 
-Connect to one running server with `crafleet -C servers/lobby console --json`.
-Send one UTF-8 JSON object per stdin line.
-For a single player list request to Paper, this POSIX shell example sends the request and closes stdin.
+Send one UTF-8 JSON object per stdin line to a single running server.
+This POSIX shell command asks Paper for the player list and closes stdin.
 
 ```sh
 printf '%s\n' '{"id":"players-1","command":"list"}' | crafleet -C servers/lobby console --json
 ```
 
-The acknowledgement for a successful write looks like this.
+On a successful write to Java's stdin, the console replies with a `command` event.
 
 ```json
 {"event":"command","id":"players-1","ok":true,"result":{"sent":true,"execution":"unconfirmed"}}
 ```
 
-This confirms delivery to Java's stdin. It cannot confirm game-level execution.
-The pipe can close before the game logs its response.
-For a persistent session, keep stdin open and drain stdout while sending commands.
-Logs arrive independently and carry no request ID.
+`execution: "unconfirmed"` means Crafleet cannot tell whether the game ran the command. The pipe can close before Paper logs the player list.
+To wait for the response, keep stdin open and drain stdout while sending commands. Logs arrive independently and carry no request ID.
 
 | Event | Fields and meaning |
 | --- | --- |
@@ -185,11 +171,10 @@ Logs arrive independently and carry no request ID.
 
 ### Request limits and failures
 
-Only `id` and `command` are accepted.
-Requests run in input order. IDs are echoed without deduplication, so use a distinct ID per request.
-The following limits are defaults.
+Only `id` and `command` are accepted. Crafleet sends commands in input order and echoes each ID.
+Use a distinct ID per request. Sending the same ID twice can send the command twice.
 
-| Input | Validation | Setting |
+| Input | Default limits | Setting |
 | --- | --- | --- |
 | `id` | Nonempty string, up to 128 UTF-16 code units | `console.maxRequestIdChars` |
 | Entire input line | Up to 16,384 UTF-8 bytes, excluding the line feed | `console.maxJsonInputLineBytes` |
@@ -202,7 +187,7 @@ Invalid UTF-8, malformed JSON or an invalid ID yields `CONSOLE_INPUT`.
 An oversized line yields `CONSOLE_INPUT_SIZE`. Invalid commands and extra fields with a valid ID yield `CONSOLE_COMMAND`.
 The next line can still run. Any rejected request makes the final session result unsuccessful.
 
-EOF processes a final unterminated line and detaches after processing the accepted input.
+At EOF, Crafleet processes the last line even without a trailing newline, then detaches.
 Slow stdout pauses both input and log reading.
 A signal, input error, broken output pipe or the original runner ending also detaches the session.
 A send failure ends the session without reconnecting or resending.

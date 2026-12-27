@@ -6,9 +6,12 @@ The addon asks the running server for suggestions. Command history and log scrol
 ## Installation
 
 From the server project, run `crafleet addons info console` to check support.
-Follow the [installation guide](../../docs/console.md#installation) to prepare the addon, review pending changes and verify completion after launch.
+The [installation guide](../../docs/console.md#installation) shows how to prepare the addon, review pending changes and verify completion after launch.
+
+## Console controls and troubleshooting
 
 - [Use the console and recall commands](../../docs/console.md#console-editing-and-history)
 - [Check platform support](../../docs/console.md#support) or [troubleshoot Tab](../../docs/console.md#troubleshooting)
 - [Set up shell completion for the Crafleet CLI](../../docs/operations.md#diagnostics-and-completion)
-- [Develop and test the completion protocol](implementation.md)
+
+To change how Tab requests suggestions, [develop and test the completion protocol](implementation.md).

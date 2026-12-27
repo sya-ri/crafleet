@@ -1,13 +1,14 @@
 # Deprecations
 
-| If you use… | Next step | Removal |
+| Old interface | Migration | Removal |
 | --- | --- | --- |
-| `config/`, `config.files` or `config` commands | [Migrate to managed files](#legacy-configuration-management) | Scheduled for 0.6.0 |
-| Older Java timeouts or `PI_TUI_ESC_TIMEOUT` | [Convert the settings](#runtime-settings-compatibility-inputs) | No scheduled release |
+| `config/`, `config.files` or `config` commands | [Migrate to managed files](#legacy-configuration-management) | 0.6.0 |
+| Java timeouts in seconds or `PI_TUI_ESC_TIMEOUT` | [Convert the settings](#runtime-settings-compatibility-inputs) | No version scheduled |
 
 ## Runtime settings compatibility inputs
 
-Deprecated on introduction of configurable runtime settings. These inputs remain accepted in the introduction release and throughout the compatibility period until a future removal release is announced.
+Crafleet deprecated these inputs when it introduced configurable runtime settings.
+It still accepts them and leaves existing configuration files untouched.
 
 | Old input | Replacement | Units |
 | --- | --- | --- |
@@ -15,11 +16,7 @@ Deprecated on introduction of configurable runtime settings. These inputs remain
 | `java.stopTimeout` | `settings.runtime.stopTimeoutMs` | Convert seconds to milliseconds |
 | `PI_TUI_ESC_TIMEOUT` | `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_MS` or `settings.console.escapeTimeoutMs` | Milliseconds unchanged |
 
-Removal is planned for a future release; no specific version is scheduled. The 0.6.0 removal below is for a separate feature.
-
-Old YAML inputs belong to the project layer and the old environment variable belongs to the environment layer. New forms win within the same layer. Reading an old key emits one deprecation warning per command on stderr even when a new value overrides it. Warnings omit input values; JSON stdout is preserved. Existing files are not automatically rewritten.
-
-For example, replace `java: {startupTimeout: 180, stopTimeout: 120}` with:
+For example, replace `java: {startupTimeout: 180, stopTimeout: 120}` with the following settings.
 
 ```yaml
 settings:
@@ -28,15 +25,21 @@ settings:
         stopTimeoutMs: 120000
 ```
 
-Replace `PI_TUI_ESC_TIMEOUT=100` with `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_MS=100`. Use integer `-1` for supported unlimited limits. See the [settings reference](https://github.com/sya-ri/crafleet/blob/master/docs/settings.md) for precedence, supported limits and process restart requirements.
+Replace `PI_TUI_ESC_TIMEOUT=100` with `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_MS=100`.
+Use the integer `-1` only for limits that [support unlimited values](https://github.com/sya-ri/crafleet/blob/master/docs/settings.md#unlimited-values).
+
+The old Java keys still count as project settings and the old environment variable still counts as an environment override.
+The new name wins within the same layer.
+See [settings precedence and restart requirements](https://github.com/sya-ri/crafleet/blob/master/docs/settings.md#precedence) for changes that span layers.
+
+Reading an old key triggers one warning per command on stderr, even when a new value overrides it.
+Warnings omit the values and leave JSON on stdout intact.
 
 ## Legacy configuration management
 
-| Milestone | Version |
-| --- | --- |
-| Deprecated | 0.4.0 |
-| Supported for unmigrated projects | Through 0.5.x |
-| Scheduled removal | 0.6.0 |
+Crafleet deprecated `config` in 0.4.0.
+Unmigrated projects can keep using it through 0.5.x, with warnings on stderr and valid JSON on stdout.
+The ordinary commands and declarations below are scheduled for removal in 0.6.0.
 
 | Old interface | Replacement |
 | --- | --- |
@@ -44,8 +47,16 @@ Replace `PI_TUI_ESC_TIMEOUT=100` with `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_
 | `config.files` declaration | `files.patterns` |
 | `config list / track / untrack / diff / capture / resolve` | The corresponding `files` subcommands |
 
-New and migrated projects use `files`. Unmigrated projects retain legacy behavior with warnings on stderr; JSON stdout remains valid. On migrated projects, old commands show the replacement and exit without changes.
+New and migrated projects use `files`.
+On a migrated project, the old commands print their replacements and exit without making changes.
 
-Upgrade all CLI operators and supervisors, then preview and run `files migrate --from config`; stopping the server is recommended, while `--force` permits migration during normal running. Tracking, capture and resolution require `--force` while running, including legacy `config` commands; untracking retains runtime and needs no force flag. See the [migration guide](docs/files.md#migrate-legacy-projects) for preserved state and recovery.
+Upgrade every CLI installation and supervisor first.
+If possible, stop the server before you [preview and run the migration](docs/files.md#migrate-legacy-projects).
+If the server must stay online, `files migrate --from config --force` can migrate a normally running project.
 
-The scheduled 0.6.0 removal affects ordinary legacy commands and declarations. It does **not** remove migration, interrupted-migration recovery, readers for snapshot formats 1 and 2, or conversion of legacy installation metadata during restore. Existing saved files, runtime data, and backups are not deleted. The removal is not part of 0.4.0.
+While the server is running, tracking, capture and conflict resolution also require `--force`, even under `config`.
+Untracking leaves runtime files in place and needs no force flag.
+
+After removal, you can still migrate a project, recover an interrupted migration and restore snapshots in formats 1 and 2.
+Restore still converts legacy installation metadata.
+The removal leaves saved files, runtime data and backups intact.

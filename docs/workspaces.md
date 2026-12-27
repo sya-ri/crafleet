@@ -1,14 +1,13 @@
 # Manage several servers on one host
 
-A workspace lets you inspect several projects together and record their artifact choices in one lockfile.
-Each project keeps its own declarations, runtime, managed files and installation state.
-If projects share a database, also [configure a recovery group](#shared-recovery-groups) so that maintenance covers every writer.
+Projects in a workspace share `crafleet-lock.yaml`. Each keeps its own declaration, runtime, managed files and installation state.
+You can check for updates across the workspace and deploy them to independent servers one at a time.
+If several servers write to the same database, [group them for maintenance and recovery](#shared-recovery-groups).
 
 ## Create a workspace
 
-Run these commands from the common parent of the projects.
-The examples use two existing [Crafleet projects](getting-started.md), named `alpha` and `beta`.
-Assign distinct listening addresses or ports before running both servers on one host.
+The examples use two existing [Crafleet projects](getting-started.md), `alpha` and `beta`, with distinct listening addresses or ports.
+Run the commands from the directory **containing** `servers/`.
 
 ```text
 servers/
@@ -26,15 +25,13 @@ crafleet workspace list
 crafleet -r validate
 ```
 
-Check that the list contains the two expected names and directories.
-`workspace init` creates the workspace declaration and leaves project files alone.
-Each project now uses its workspace-relative path as a key in the root `crafleet-lock.yaml`.
-In the example, the keys are `servers/alpha` and `servers/beta`.
+`workspace list` should show `alpha` in `servers/alpha` and `beta` in `servers/beta`.
+These relative paths become the project keys in the root `crafleet-lock.yaml`.
 
-If the projects previously had separate lockfiles, those entries are not automatically imported.
-Check `crafleet -r install --dry-run` for unresolved artifacts.
-Review the desired versions, especially declarations that request `latest`, before preparing a new shared lock.
-See [preparing reviewed inputs](operations.md#prepare-edits-from-git) for frozen and offline installs.
+`workspace init` leaves project files alone, including any old lockfiles. **It does not import their entries.**
+Before the first `crafleet -r install`, run `crafleet -r install --dry-run` and compare unresolved requests with the old locks.
+A request for `latest` can pick a different build when Crafleet creates the shared lock.
+For an existing shared lock, see [frozen and offline installs](operations.md#prepare-edits-from-git).
 
 ### Change which projects are discovered
 
@@ -50,16 +47,15 @@ projects:
     - "!servers/retired/**"
 ```
 
-Use at least one inclusion. A negative match on a directory alone can leave its descendants eligible.
-Use `/**` to exclude the entire subtree.
+Include at least one positive pattern. The trailing `/**` in `!servers/retired/**` excludes descendants too.
 Discovery stays under the workspace root, refuses symlink traversal and skips hidden directories, `runtime/`, `files/`, `config/` and `node_modules/`.
 
-Run `crafleet workspace list --json` after editing.
-Check each member's `name`, `directory` and lock `key`. Include the root project explicitly with `"."` if needed.
+To include a project at the workspace root, add `"."`.
+After editing, check each member's `name`, `directory` and lock `key` in `crafleet workspace list --json`.
 
 ## Select projects
 
-From the workspace root, check your selection with a read command before reusing the same flags for a change.
+From the workspace root, try the filters on a read command first. Reuse them for a change once the project list is correct.
 
 | Scope | Example |
 | --- | --- |
@@ -69,15 +65,15 @@ From the workspace root, check your selection with a read command before reusing
 | Matching workspace paths | `crafleet --filter 'servers/*' plugins` |
 | Every discovered member | `crafleet -r status` |
 
-Filters match names or workspace-relative paths. Repeating `--filter` selects the union of the matches.
-Quote patterns so the shell passes them to Crafleet.
-If the combined selection matches no projects, the command fails with `EMPTY_SELECTION`.
-Names must be unique throughout the workspace, even when the filter selects a subset.
+Filters match names or workspace-relative paths. Quote patterns so the shell passes them to Crafleet.
+Repeated `--filter` options select projects matching **any** filter. A typo in one name can go unnoticed if the other filter matches.
+`EMPTY_SELECTION` means none of the filters matched.
+Names must be unique throughout the workspace.
 
 From inside a project, the nearest project is the default target.
 At a workspace root with no project of its own, multi-project reads such as `status`, `plugins`, `server` and `validate` automatically include all members.
 An interactive terminal can offer a picker for changes or operations that require a specific target.
-Scripts, CI, JSON and `--yes` invocations should supply an explicit selection. `--yes` cannot select a project.
+In scripts, CI and commands with `--json` or `--yes`, supply the selection explicitly. The picker is unavailable.
 
 Use a single project for `command`, `console`, `logs`, `run`, `supervise` and `files` commands.
 If broken YAML prevents discovery, `crafleet -C servers/alpha status` and `crafleet -C servers/alpha stop` can still reach the runner directly.
@@ -90,48 +86,40 @@ crafleet -r plugins check
 crafleet -r plugins check --by-project
 ```
 
-The first view groups each available download with the projects that need it.
-If both projects need the same two artifacts, the summary counts two updates across two projects.
-The second view lists four project-specific updates in that case.
-It includes current and local plugins as well.
-Releases resolving to different artifacts stay separate.
-JSON preserves the per-project checks with either form.
+If alpha and beta need the same two artifacts, the summary counts two updates across two projects.
+Different downloads count separately. With `--by-project`, you see four updates, along with current and local plugins.
+Both forms return per-project checks with `--json`.
 
-To prepare a plugin update for alpha alone, first confirm it declares the plugin.
-The example uses LuckPerms.
+To update LuckPerms on alpha alone, check that it appears in alpha's inventory and preview the change.
 
 ```sh
 crafleet --filter alpha plugins
 crafleet --filter alpha plugins update LuckPerms --dry-run
 ```
 
-When the selection is correct, run `crafleet --filter alpha plugins update LuckPerms`.
-Review `crafleet -r deploy plan` and check that only the intended installation changed.
-The update leaves beta's shared lock entry untouched.
+Run `crafleet --filter alpha plugins update LuckPerms` to prepare the update.
+Check `crafleet -r deploy plan` for a new pending installation on alpha. Beta's lock entry should be unchanged.
 If you target both projects and one lacks the named plugin, preparation fails with `PLUGIN_UNKNOWN` before provider lookup.
 
-For independent projects, choose a [deployment window](operations.md#choose-a-deployment-window) for each.
-A multi-project operation can succeed on one project and fail on another.
-[Inspect partial results](automation.md#preserve-partial-results-and-warnings) before retrying.
+Independent projects can have separate [deployment windows](operations.md#choose-a-deployment-window).
+If an operation succeeds on one project and fails on another, [check the per-project results](automation.md#preserve-partial-results-and-warnings) and retry only the failed projects.
 
 ## Shared recovery groups
 
-Keep group members in the same workspace and Crafleet home. Each needs its own directory and project ID.
-In each member's existing `backup` block, set `group` to the same value, for example `group: network`.
-Use the same database ID and connection settings for that database on all members.
-Match the retention and artifact policies.
-For automatic backups, [register the same repository on each project](backups.md#back-up-a-group) before checking the full group.
-Omitting it on every member skips automatic backups. A mixture of configured and unconfigured members is rejected.
+To group alpha and beta, add `group: network` to the `backup` block in each project's `crafleet.yaml`.
+Both projects need the same workspace and Crafleet home, distinct directories and distinct project IDs.
+For shared databases, use the same ID and connection settings on both projects. The retention and artifact policies must also match.
 
-You can prepare an artifact update for one member.
-Select **every member** for `start`, `restart`, `deploy apply`, `backup create`, `backup apply` and `recover`.
-A partial selection fails with `BACKUP_GROUP_PARTIAL`.
-Filters match the member names or paths. Passing `--filter network` will not select projects by their `backup.group` value.
+For automatic backups, [register the same repository on each project](backups.md#back-up-a-group).
+If neither project has a repository, Crafleet skips automatic backups. Configuring only one gives `BACKUP_GROUP_REPOSITORY`.
+
+You can prepare an artifact update for one member, but `start`, `restart`, `deploy apply`, `backup create`, `backup apply` and `recover` require **every member**.
+A partial selection fails with `BACKUP_GROUP_PARTIAL`. Select members by name or path. `--filter network` cannot match the value of `backup.group`.
 
 ### Restart a group
 
-Suppose alpha and beta form the entire group and both should be running after maintenance.
-First check their processes and pending installations.
+**A group restart brings up every member, including previously stopped servers.**
+For a group consisting of alpha and beta, check both processes and preview their pending changes.
 
 ```sh
 crafleet --filter alpha --filter beta status
@@ -139,9 +127,9 @@ crafleet --filter alpha --filter beta deploy plan
 crafleet --filter alpha --filter beta restart --dry-run
 ```
 
-The preview shows the plans without stopping Java.
-Check [group backup coverage](backups.md#back-up-a-group), arrange downtime and stop any unmanaged writers before continuing.
-If a member is already running, use `restart` to apply pending changes across the group.
+If both servers are running, `start` leaves pending updates untouched.
+If only one is running and an update is pending, `start` fails with `GROUP_RESTART_REQUIRED`.
+In either case, schedule downtime for a restart. Check [group backup coverage](backups.md#back-up-a-group) and stop any unmanaged writers first.
 
 ```sh
 crafleet --filter alpha --filter beta restart
@@ -149,9 +137,8 @@ crafleet --filter alpha --filter beta status
 crafleet --filter alpha --filter beta deploy plan
 ```
 
-The restart stops the running members, takes a configured backup for a pending update and applies pending changes.
-It starts the entire group, **including previously stopped members**.
-Check that both members are running and each reviewed pending ID has become active.
+For a pending update, Crafleet stops the running members, takes the configured group backup and applies the changes before launching both servers.
+Both should now report `running`, and each pending ID from the preview should be active.
 
 If you intend to leave the group stopped, stop every member and use `deploy apply` with the same filters instead.
 For [live settings](operations.md#running-settings-deployment), any running member puts the whole group on the settings-only path.

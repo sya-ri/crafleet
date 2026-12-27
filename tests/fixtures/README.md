@@ -1,15 +1,17 @@
 # Real server fixtures
 
-For the end-to-end test sequence and required consent, see [real-server checks](../../docs/development.md#real-servers).
-Use [run and inspect](#run-and-inspect) for a focused test and [updating locks](#updating-locks) when changing the fixture versions.
-
-The locks pin Paper/Velocity downloads and plugin APIs; the builder compiles six fixture JARs without launching servers or accepting the EULA.
+The fixture builder downloads the locked Paper and Velocity servers and compiles six test plugin JARs.
+The build runs without starting a server or accepting the Minecraft EULA.
+For package setup and consent before a test run, see [real-server checks](../../docs/development.md#real-servers).
 
 ```sh
 node tests/fixtures/build.mjs --with-servers --verify-reproducible
 ```
 
-Use the JDK pinned in `mise.toml` and `servers.lock.json`. Selection checks `CRAFLEET_TEST_JAVA_HOME`, `JAVA_HOME`, then `mise where java`, and validates both `java` and `javac`. Output and its JSON manifest live in ignored `artifacts/fixtures/`. `--offline` requires cached bytes matching locked sizes/hashes.
+The builder looks for the JDK pinned in `mise.toml` and `servers.lock.json`.
+It checks `CRAFLEET_TEST_JAVA_HOME`, `JAVA_HOME` and `mise where java` in that order and validates both `java` and `javac`.
+The JARs and JSON manifest go to `artifacts/fixtures/`, which Git ignores.
+With `--offline`, every cached download must match the size and hash in the lock.
 
 ## Plugin contract
 
@@ -31,9 +33,15 @@ Revisions have descriptor versions `1.0.0` and `2.0.0`. Under `runtime/plugins/<
 | `observed-player-state.txt` | Persistent value read on enable. |
 | `events.log` | Ordered `enable:<version>` / `disable:<version>` events. |
 
-Use these markers to prove loaded/restored behavior; logs are excluded from normal backups. World restore also compares Paper's changed `world/level.dat` hash before restarting. Flat-world settings come from the pinned 26.2 `classic_flat` preset.
+After an update, compare `enabled-version.txt` with the version you expected Java to load.
+After a restore, check `observed-player-state.txt` to see which value the plugin actually read.
+Normal backups exclude logs.
+The world restore test also compares the hash of Paper's modified `world/level.dat` before restarting.
+It uses the pinned 26.2 `classic_flat` preset.
 
-Builds use explicit descriptors, `-proc:none`, sorted uncompressed ZIP entries, fixed timestamps, and no manifest/debug data. Only fixture classes are packaged. Reproducibility mode compares two independent builds by SHA-256.
+For reproducible builds, the builder supplies explicit descriptors, disables annotation processing with `-proc:none` and packages only the fixture classes and descriptors.
+ZIP entries are sorted and uncompressed, with fixed timestamps and no manifest or debug data.
+`--verify-reproducible` compares the SHA-256 hashes of two independent builds.
 
 ## Group and fault fixtures
 
@@ -41,7 +49,13 @@ Set `-Dcrafleet.fixture.sharedDirectory=<isolated-directory>` and `-Dcrafleet.fi
 
 Only disposable fault tests enable `-Dcrafleet.fixture.allowFaults=true`. Then `stop-delay-ms.txt` delays shutdown up to ten seconds, and `crash.request` halts that JVM with exit code 17. Normal fixtures ignore both.
 
-Repository-loss tests temporarily rename an owned backup repository during shutdown. Write-failure tests deny new entries in a stopped runtime root but leave `plugins/` writable, causing configuration failure after JAR replacement. Restore repository paths and ACLs/modes in `finally`. Windows denies only the root without inheritance or removing permission-management rights; Unix root is rejected because it bypasses this failure.
+Repository-loss tests temporarily rename a test repository during shutdown.
+Write-failure tests deny new entries in the stopped runtime root but leave `plugins/` writable.
+This lets JAR replacement succeed before configuration fails.
+Restore repository paths and permissions in `finally`.
+
+On Windows, the deny rule applies only to the root, with no inheritance and no change to permission-management rights.
+The Unix test rejects root because root can bypass the intended failure.
 
 ## Run and inspect
 

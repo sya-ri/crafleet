@@ -2,28 +2,63 @@
 
 ## Consent
 
-A direct request authorizes the specified operation. Ask only when its consequences are outside the request; existing authorization does not need to be repeated.
+A direct request authorizes the specified operation.
+Ask again only if the consequences fall outside the request.
 
-Minecraft EULA acceptance is separate. Fresh Paper consent requires the user's explicit agreement in the terminal or authorization to use `--yes` after reading the EULA. That flag on `init`, `start`, `run`, or `restart` can record consent; do not add it as a generic launch confirmation. CI/JSON/noninteractive runs fail without it when fresh consent is needed. Dry runs never record consent; `install` and `deploy apply` cannot accept it. Velocity has no such flow. If declined or uncertain, do not retry with `--yes` or edit the receipt.
+Fresh Paper consent requires explicit agreement in the terminal or authorization to use `--yes` after reading the Minecraft EULA.
+On `init`, `start`, `run` and `restart`, the flag can record that agreement.
+Never use it just to dismiss an unfamiliar prompt.
+If consent is uncertain or declined, leave the receipt alone and do not retry with `--yes`.
+
+CI, JSON and noninteractive runs fail if fresh consent is required and missing.
+Dry runs, `install` and `deploy apply` cannot record consent.
+Velocity has no EULA prompt.
 
 ## Deployment and downtime
 
-Verify the selected projects, active/pending state, process identity, and configured backup availability. Crafleet's deployment order is preflight → graceful stop → verified exit → file recheck → cold backup when configured → placement → launch → readiness.
+Verify the selected projects, active and pending installations, process identity and access to the configured backup repository.
+For an ordinary restart with a pending update, Crafleet checks prerequisites before requesting a graceful stop.
+After Java exits, it rechecks the files, takes a cold backup when configured and deploys the new installation.
+It then starts Java and waits for readiness.
 
-If `backup.repository` is omitted, startup and deployment skip the automatic backup without additional confirmation. For a recovery group, every member must omit it or every member must configure the same alias. A configured repository or backup failure still blocks deployment. Explicit snapshot operations and `backup apply` require a repository and retain their backup checks.
+Without `backup.repository`, startup and deployment skip automatic backups without another prompt.
+In a recovery group, all members must either omit the repository or use the same alias.
+An unavailable configured repository or failed backup blocks deployment.
+Explicit snapshots and `backup apply` still require a repository.
 
-Never replace running JARs or force-kill after a timeout. Keep ambiguous process state `unknown`; a PID alone is insufficient. Supervision shares the operation lock and respects stopped intent. Use ordinary Crafleet commands to record that intent, not manual state edits. Supervisor shutdown preserves intent; use `stop` for an intentional persistent stop.
+Never replace running JARs or force-kill after a timeout.
+If the process identity is ambiguous, keep its state `unknown`. A PID alone is insufficient.
+Supervision shares the operation lock and respects stopped intent.
+Use `stop` to keep the server down. Shutting down the supervisor preserves intent.
+Leave the intent file under Crafleet's control.
 
-A failed operation after maintenance begins leaves Java stopped. After replacement Java has launched, JAR-only rollback can break migrated data; recover a coupled snapshot instead.
+A deployment failure after Java stops can leave the server offline.
+Once the new server has run, reverting the JAR alone can break migrated data.
+Recover the matching files and database together from a snapshot.
 
-Explicit running `deploy apply --force` uses a separate settings-only path: active must exist, JARs/launch settings must be unchanged, and writes/deletions must be YAML, JSON, TOML or properties. Text may also contain plugin save data. It skips the cold backup even if configured, retains private tokenized setting preimages under `.crafleet/live-deploy/`, and preserves Java and runtime intent on success and failure. Report the archive path and unconfirmed runtime activation; recommend a restart for Paper, or a reload only when the component explicitly supports it. Never send a generic reload automatically.
+Live `deploy apply --force` requires an active installation with unchanged JARs and launch settings.
+Only YAML, JSON, TOML and properties files can change or be deleted.
+Check for plugin save data in those files before proceeding.
+
+This path skips the cold backup even if one is configured.
+It saves tokenized copies of the previous settings in the private `.crafleet/live-deploy/` directory.
+Java and runtime intent stay unchanged on success and failure.
+Report the archive path and explain that the running process may still use the old settings.
+Recommend a restart for Paper. Suggest a reload only for components that explicitly support it.
+Never send a generic reload automatically.
 
 ### Standalone live recovery
 
 Check the installed `recover --help --json` before proposing `--keep-runtime`.
 The option and automatic rollback are unavailable in 0.5.9.
 
-`LIVE_DEPLOY_ROLLED_BACK` means automatic rollback completed. For a standalone live deployment that still needs recovery, use `recover --keep-runtime --dry-run` after reviewing or manually applying the settings. The confirmed operation archives the interrupted journal and drops its uncommitted pending entry while preserving the current files. Review `files diff` afterward. To roll back an unresolved interruption, shut down and use ordinary `recover`. Recovery groups still require group recovery.
+`LIVE_DEPLOY_ROLLED_BACK` means automatic rollback completed.
+If a standalone live deployment still needs recovery, decide which files to keep.
+
+- To keep the current settings, review or manually apply them first. Preview with `recover --keep-runtime --dry-run`. The confirmed operation archives the interrupted journal and drops its uncommitted pending entry while preserving the current files. Review `files diff` afterward.
+- To roll back the interruption, shut down and use ordinary `recover`.
+
+Recovery groups still require group recovery.
 
 ## Files and repositories
 
@@ -41,9 +76,21 @@ Stop all managed group members and external writers. Crafleet cannot guarantee c
 
 A failed MySQL/MariaDB restore is not automatically replayed or rolled back. Use the pre-restore `backupId` in the journal for deliberate recovery.
 
-PostgreSQL supports same-major 17/18 restoration with official matching clients and verified TLS (`sslCa`) outside loopback. The target must exist and differ from maintenance/template databases. Restore credentials need maintenance access, `CREATEDB`, target-tablespace `CREATE`, and authority to restore owners/grants/settings/extensions. Required roles and extension software must already exist; Crafleet does not grant privileges. Security-labeled databases are unsupported.
+PostgreSQL supports same-major restores on 17 and 18 with matching official clients.
+Outside loopback, use verified TLS with `sslCa`.
+Check the [PostgreSQL prerequisites](https://github.com/sya-ri/crafleet/blob/master/docs/postgresql-backup.md) before taking the group offline.
 
-PostgreSQL restores and verifies staging before world replacement. It checks names, OIDs, properties, and archive identity, then retains the original database under a connection-disabled name after switching. External sessions/prepared transactions block progress; never force-disconnect them or drop a retained DB to clear an error. A lost rename acknowledgement is reconciled by OID, not by blindly repeating restore. Re-enabling a retained database alone cannot undo world changes. Full prerequisites: [PostgreSQL guide](https://github.com/sya-ri/crafleet/blob/master/docs/postgresql-backup.md).
+- The target database must exist and differ from the maintenance and template databases. Security-labeled databases are unsupported.
+- The restore account needs maintenance access, `CREATEDB`, `CREATE` on the target tablespace and permission to restore owners, grants, settings and extensions.
+- Required roles, privileges and extension software must already be in place. Crafleet grants no additional privileges.
+
+Crafleet restores into a staging database and verifies names, OIDs, properties and archive identity before replacing worlds.
+After switching, it keeps the original database under a different name with connections disabled.
+Re-enabling that database alone leaves the world changes in place.
+
+External sessions and prepared transactions block progress.
+Never force a disconnect or drop a retained database to clear an error.
+After a lost rename acknowledgement, let Crafleet reconcile the OIDs before attempting another restore.
 
 ## Interrupted operations
 

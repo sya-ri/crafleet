@@ -1,7 +1,8 @@
 # How server command completion works
 
-Pressing Tab asks the runner for suggestions. The Java addon looks up completions on the running server and returns text ranges for the CLI to replace.
-Only an explicit command submission uses the runner's command channel.
+When you press Tab, the CLI sends the current line and cursor position to the runner.
+The Java addon asks the running server for suggestions and tells the CLI which part of the line to replace.
+The runner sends a command to the server only when you submit it.
 For installation and key bindings, see the [operator guide](../../docs/console.md).
 
 ## Development and protocol
@@ -12,8 +13,8 @@ The [runner bridge](../../packages/adapters/src/runtime/console-bridge.ts) authe
 ### Connection and settings
 
 The runner opens an ephemeral TCP listener on `127.0.0.1` and passes the port and a separate token to the server child as `CRAFLEET_CONSOLE_PORT` and `CRAFLEET_CONSOLE_TOKEN`.
-The addon connects outbound. Without those variables it leaves the bridge inactive.
-The credential permits completion only. It cannot send commands or stop the runner.
+The addon connects to that port. If either variable is missing, the bridge stays inactive.
+The token authorizes completion requests only. It grants no access to command submission or shutdown.
 
 The runner also passes `CRAFLEET_CONSOLE_SETTINGS_VERSION=1` and effective values for `addon.*` and `console.maxCommandChars` via `CRAFLEET_SETTINGS_*`.
 With settings version 1, Java advertises `settings-v1` in its greeting.
@@ -36,7 +37,7 @@ Brackets below mark optional or repeated fields. The platform field is either `p
 | Runner | `CANCEL request-uuid`                                  | Abandon a pending request.                                         |
 
 Cursor and replacement offsets count UTF-16 code units.
-The [range checks](../../packages/core/src/ports/console.ts) require `0 <= start <= end <= cursor <= line.length`.
+[Each replacement range](../../packages/core/src/ports/console.ts) must satisfy `0 <= start <= end <= cursor <= line.length`.
 For example, with the cursor just after `ver` in `ver suffix`, replacing the half-open range `[0, 3)` with `version` yields `version suffix`.
 The text after the cursor never enters the platform lookup.
 
@@ -91,4 +92,4 @@ Velocity 3.4.0-SNAPSHOT build 506 is a negative control. It must stay disconnect
 Each passing case updates `artifacts/console/runtime-verification.json`.
 Filtered runs retain earlier results for other targets, so check the recorded build and addon version before using the evidence.
 For failures, read `addon-test.log` and `addon-responses.log` under `.test-tmp/addon-console-<kind>-<build>-*/`.
-Only record verified builds in the [CLI catalog](../../packages/core/src/domain/addons.ts) after runtime checks on the stated platform and Java version. Compilation alone cannot establish runtime support.
+Mark a build as verified in the [CLI catalog](../../packages/core/src/domain/addons.ts) only after its runtime checks pass on the listed platform and Java version.

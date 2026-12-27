@@ -1,16 +1,13 @@
 # Start a server with Crafleet
 
-This guide takes a new server from an empty directory to a running process and back to a verified stop.
-Run the commands on the machine that will host the server.
-For an existing installation, [import the stopped server](operations.md#import-a-stopped-server) to preserve the original.
+Run these commands on the host where you want to start a new Paper server or Velocity proxy.
+If you already have a server directory, [import the stopped server](operations.md#import-a-stopped-server) to keep the original intact.
 
 ## Check the host
 
-Use Linux, macOS or Windows with Node.js 24, 25 or 26.
-The [published package](../packages/cli/package.json) declares the supported Node.js range.
-The Java version depends on the server you choose.
-Both examples below use Java 25, the minimum for Paper 26.2 and Velocity 4.1.1.
-Make `java` available on `PATH`. To select another JVM, set `java.command` in `crafleet.yaml` to an absolute executable path or a program name on `PATH`.
+On Linux, macOS or Windows, use Node.js 24, 25 or 26 as listed in the [package requirements](../packages/cli/package.json).
+Make sure `java` is on `PATH`.
+Paper 26.2 and Velocity 4.1.1 both require Java 25 or later. Other builds may have different requirements.
 
 ```sh
 node --version
@@ -19,30 +16,28 @@ npm install --global crafleet
 crafleet --help
 ```
 
-The help groups commands by task.
-Use `crafleet init --help` to check the options in your installed version.
+If an option differs in your installed version, check `crafleet init --help`.
 
 ## Create a project
 
-Choose **one** example and use an unused directory.
-If you prefer a prompt for the Paper version, run `crafleet init survival` in an interactive terminal.
+Choose Paper or Velocity and give the project a new directory. Run the rest of the commands from that directory.
 
 ### Paper
 
-Read the [Minecraft EULA](https://www.minecraft.net/eula) before creating the project.
-Crafleet asks for consent when needed and remembers it for your operating system user and Crafleet home.
-Proceed only if you agree.
-For unattended operation, review [how consent works](automation.md#consent-and-previews) before passing `--yes`.
+Read the [Minecraft EULA](https://www.minecraft.net/eula) and proceed only if you agree.
+Crafleet prompts for consent when needed and remembers it for your operating system user and Crafleet home.
+For unattended setup, review [what `--yes` confirms](automation.md#consent-and-previews) first.
 
 ```sh
 crafleet init survival --type paper --version 26.2
 cd survival
 ```
 
+In an interactive terminal, `crafleet init survival` prompts for the Paper version.
+
 ### Velocity
 
-Use the proxy's version for `--version`.
-Replace the example with the version you intend to run.
+Set `--version` to the proxy release you want to run.
 
 ```sh
 crafleet init proxy --type velocity --version 4.1.1
@@ -51,16 +46,15 @@ cd proxy
 
 ### Inspect the new project
 
-Open `crafleet.yaml` and check the project name, server type and version.
-The project name defaults to the directory name.
+`init` creates `crafleet.yaml` and the [project directories](#project-layout). Check the server type, version and project name, which defaults to the directory name.
+To select another JVM, set `java.command` to an absolute executable path or a program name on `PATH`.
 
 ```sh
 crafleet validate
 crafleet status
 ```
 
-Expect a stopped project with no active installation.
-Initialization creates the declaration and working directories. The first install supplies the artifact lock and prepares the server.
+The project should validate and report `stopped`. It has no active installation yet.
 
 ## Prepare the first installation
 
@@ -70,13 +64,13 @@ crafleet deploy plan
 crafleet doctor --json
 ```
 
-`install` resolves the requested build, records the exact artifacts in `crafleet-lock.yaml` and prepares a **pending** installation.
-Check the plan for a pending ID and a stopped runtime.
-Review the diagnostics for Java and file errors before going further.
-The [deployment model](deployments.md) explains why the active ID is still empty.
+`install` selects a build and records the exact artifacts in `crafleet-lock.yaml`.
+The plan should show a **Pending installation** ID, `Active installation: none` and a stopped server.
+The `deployment.pending` warning from `doctor` is expected [until the first deployment](deployments.md).
+Resolve any `fail` results and any `unknown` results marked `required: true` before starting Java.
 
-To include a plugin, choose a [compatible source](operations.md#plugin-sources) and run the plan again after adding it.
-For example, on Paper you can prepare LuckPerms with `crafleet plugins add modrinth:luckperms`.
+To include a plugin, [add its source](operations.md#plugin-sources) and run `crafleet deploy plan` again.
+For example, on Paper you can add LuckPerms with `crafleet plugins add modrinth:luckperms`.
 
 Decide where to [store backups](backups.md#register-a-repository) before players create data.
 Without `backup.repository`, Crafleet skips automatic backups during startup and deployment.
@@ -89,9 +83,9 @@ crafleet status
 crafleet deploy plan
 ```
 
-After startup, check for `running` in the status and the prepared installation's ID under `Active installation` in the plan.
-Use `crafleet logs` to check for plugin errors and confirm that the server is ready for connections.
-If the state is `unknown`, inspect the process before retrying. See [recovery checks](recovery.md#inspect-without-changing-files).
+Once the server is `running`, the ID you saw under **Pending installation** should appear under **Active installation**.
+Check `crafleet logs` for plugin errors before letting players connect.
+If the state is `unknown`, [identify the process](recovery.md#inspect-without-changing-files) before retrying.
 
 ## Open the console and stop
 
@@ -100,10 +94,10 @@ crafleet console
 ```
 
 If **Enable tab completion?** appears, choose **Not now** to continue without preparing an addon.
-On Paper, enter `list` at the server prompt to see the connected players.
+At the server prompt, enter `list` on Paper to see connected players or `velocity version` on Velocity to check the proxy version.
 Press **Ctrl-C** to leave the console. The server keeps running.
 See [console controls](console.md#console-editing-and-history) to review older output and edit commands.
-Back in your shell, check its state, request a graceful stop and verify the result.
+Back in your shell, the first status should still show `running`.
 
 ```sh
 crafleet status
@@ -111,24 +105,23 @@ crafleet stop
 crafleet status
 ```
 
-The last status should be `stopped`.
-If it is still stopping, check the logs and process state.
-For a future session, [runtime controls](operations.md#runtime) explain how `run`, `console` and `logs --follow` handle Ctrl-C.
+The last status should show `stopped`. If the server is still stopping, [check the logs and process state](operations.md#runtime).
 
 ## Project layout
 
-| Path | What you will find | What to do with it |
-| --- | --- | --- |
-| `crafleet.yaml` | The intended server, plugins and operating settings | Review changes in Git. Use references for secret values. |
-| `crafleet-lock.yaml` | Selected artifacts and hashes | Commit the generated lock alongside the declaration. Workspaces share one lock. |
-| `files/` | Saved copies selected from the server | Commit reviewed files only. [Register secret references](files.md#secrets-and-formats) before capture. Binary data is copied verbatim. |
-| `runtime/` | The live server directory, including deployed JARs and worlds | Treat it as operating data. Capture changes you intend to keep. |
-| `shared-data/` | Local data available to the project | Check the [backup file selection](backups.md#select-data-and-artifacts) for the paths you rely on. |
-| `.crafleet/` | Local state, prepared installations and recovery journals | Keep it private and intact. Use the CLI to recover interrupted work. |
+Commit `crafleet.yaml` with the generated `crafleet-lock.yaml`.
+The declaration specifies what to install. The lock records the exact versions and hashes of the selected artifacts.
+Projects in a workspace share one lock.
 
-When creating a project inside Git, `init` adds ignore rules for local data, imports and environment files.
-Review the actual diff before committing.
-Git history alone cannot restore a running world's files and database to the same point in time.
+| Directory | What belongs here |
+| --- | --- |
+| `files/` | Saved copies of selected server files. [Register secret references](files.md#secrets-and-formats) before capture and review each file before committing it. Binary data is copied verbatim. |
+| `runtime/` | Deployed JARs, worlds and other files Java uses. Capture any settings you want to keep in Git. |
+| `shared-data/` | Local project data. Check that your [backup patterns](backups.md#select-data-and-artifacts) cover the paths you need. |
+| `.crafleet/` | Private state, prepared installations and recovery journals. Keep these intact for [recovery](recovery.md). |
+
+Inside a Git repository, `init` adds ignore rules for local data, imports and environment files.
+Review the diff before committing. To restore a world and its database to the same point in time, take a [cold backup](backups.md#create-a-cold-backup).
 
 ## Next steps
 

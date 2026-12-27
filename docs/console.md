@@ -1,41 +1,39 @@
 # Use the server console
 
-Attach to a running server to read logs, recall commands and optionally ask Paper or Velocity for suggestions.
-From the project directory, check that the server is running and open an interactive session.
+Run `crafleet status` in the project directory. If the server is `running`, attach to its console.
 
 ```sh
 crafleet status
 crafleet console
 ```
 
-In a workspace, [select one project](workspaces.md#select-projects), for example `crafleet -C servers/lobby console`.
-If asked to enable Tab completion, choose **Not now** to try the console without changing the project.
-For scripts, use the [JSON console protocol](automation.md#json-console-sessions).
+From a workspace root, [select one project](workspaces.md#select-projects), for example `crafleet -C servers/lobby console`.
+Scripts can use the [JSON console protocol](automation.md#json-console-sessions).
+
+If **Enable tab completion?** appears, choose **Not now** to start typing immediately.
+Only Tab completion needs the [addon](#installation). You can already send commands, recall them and scroll through logs.
 
 ## Console editing and history
 
-On Paper, type `list` and press Enter. Look for the player list in the logs.
-On Velocity, try `velocity version`.
-A “Command sent” message confirms delivery to the runner. Check the log for the server's response.
+Type `list` on Paper or `velocity version` on Velocity and press Enter.
+“Command sent” confirms delivery to the runner. Look in the log for the player list or proxy version.
 
 | Action | Keys |
 | --- | --- |
 | Recall a command without sending it | Up and Down. Moving past the newest entry restores your draft. |
-| Read older logs | PageUp, PageDown or the mouse wheel. End returns to live output. |
+| Read older logs | PageUp, PageDown or the mouse wheel. Home goes to the start of the scrollback. End returns to live output. |
 | Request completion with the addon connected | Tab. A single match replaces the text immediately. Text after the cursor stays in place. |
 | Choose among several matches | Tab or Down moves forward. Shift-Tab or Up moves back. The selection is highlighted or bracketed. |
 | Accept the selected match | Enter inserts it. Check the resulting line before pressing Enter again to send it. |
 | Cancel completion | Esc dismisses suggestions or cancels an outstanding request. |
 | Detach and leave the server running | Ctrl-C, or Ctrl-D on an empty line. |
 
-Detached consoles leave other clients connected.
-Use [`crafleet stop`](operations.md#supervision) if you intend to stop a supervised server.
+Detaching leaves other clients connected. To keep a supervised server down, run [`crafleet stop`](operations.md#supervision) in your shell.
+Sending `stop` through the console can trigger an automatic restart.
 
-Keep `.crafleet/console-history.json` private and avoid entering secrets.
-History records submissions even if delivery later fails.
-By default the CLI retains the last 1,000 nonempty entries per project and collapses consecutive duplicates.
-The CLI serializes writes with a dedicated lock and replaces the history file atomically.
-If loading or saving fails, the current session still supports recall and sending.
+Avoid entering secrets. Even commands that fail to reach the server can end up in `.crafleet/console-history.json`.
+Keep this file private. By default, it stores the last 1,000 nonempty entries per project and collapses consecutive duplicates.
+If history cannot be loaded or saved, you can still recall and send commands in the current session.
 
 ## Installation
 
@@ -46,16 +44,15 @@ crafleet addons info console
 crafleet addons add console --dry-run
 ```
 
-Check **Next server** against the version and build you intend to launch.
-It can differ from the active server.
-The CLI uses a matching lock when available. Previewing makes no provider requests, downloads or changes to manifests, locks, caches or pending installations.
+Check the build under **Next server**. This is the build the addon must support, even if a different build is running.
+The preview uses a matching lock entry when available. It neither contacts providers nor changes the project or cache.
 
-| Preview outcome | Decision |
+| Preview outcome | What it means |
 | --- | --- |
-| `would-prepare` | Check [support](#support) and proceed if the planned change is correct. |
-| `needs-resolution` | The local version or build is insufficient to decide. An actual installation resolves it and checks eligibility before preparing changes. |
-| `skipped` | Read the reason. An unsupported server cannot use this addon. |
-| `unchanged` | Check the active and pending versions before trying an update. |
+| `would-prepare` | The next server is [supported](#support). Installing will prepare a pending change. |
+| `needs-resolution` | The CLI needs more build information. Installation resolves the build and checks support before preparing changes. |
+| `skipped` | The reason identifies the unsupported server or build. |
+| `unchanged` | The addon may already be active or pending. Compare both versions with `crafleet addons`. |
 
 ### Prepare and activate the addon
 
@@ -64,9 +61,9 @@ crafleet addons add console
 crafleet deploy plan
 ```
 
-The first command declares the official plugin, verifies its platform JAR and stages the installation without restarting Java.
-Explicit addon commands need no further confirmation.
-**Review the entire plan** before applying it. Other pending changes can go live at the same time.
+`addons add console` declares the official plugin, verifies its platform JAR and prepares the installation without restarting Java.
+Explicit addon commands do not prompt for confirmation.
+**Review the entire plan.** The next deployment can include other pending changes.
 
 [Choose a deployment window](operations.md#choose-a-deployment-window) and follow the backup and group checks there.
 Use `crafleet restart` for a running server or `crafleet start` for a stopped server.
@@ -77,23 +74,22 @@ crafleet addons
 crafleet console
 ```
 
-After startup, look for an active version and a connection.
-In `crafleet addons --json`, check the matching entry in `result.projects[]` for `completion: true` and the connected `addonVersion`.
-Try `ver` on Paper or `vel` on Velocity and press Tab.
-You should see an insertion or a list of suggestions. You can detach with Ctrl-C without submitting the line.
+After startup, `crafleet addons` should show an active version and `connected`.
+In `crafleet addons --json`, the project's entry in `result.projects[]` should include `completion: true` and `addonVersion`.
+Type `ver` on Paper or `vel` on Velocity and press Tab.
+The console should insert a match or show suggestions. Press Ctrl-C to detach without sending the line.
 
 ### Accept the prompt on attachment
 
-You can also choose **Install addon** when attaching to a supported server.
-This prepares the same pending change. Detach, review the plan and [activate it](#prepare-and-activate-the-addon) during maintenance.
+Choosing **Install addon** when you attach prepares the same pending change.
+Detach, review the plan and [activate the addon](#prepare-and-activate-the-addon) during maintenance.
 
 - **Not now** is the default and saves nothing.
-- **Don't ask again for this server** saves a preference in the current user's Crafleet home. It uses the canonical project path, ignoring case on Windows. Project YAML and other servers are unaffected.
+- **Don't ask again for this server** saves your choice in your Crafleet home. It applies only to this project's canonical path, ignoring case on Windows, and leaves the project YAML alone.
 - Esc or Ctrl-C at the question cancels attachment.
 
-Use `crafleet console --ask-addon` to ignore a saved dismissal once.
-This option cannot be combined with `--yes`.
-Explicit addon changes leave invitation preferences intact.
+To see the prompt once after dismissing it, run `crafleet console --ask-addon` without `--yes`.
+Installing or removing the addon explicitly leaves your preference intact.
 
 ## Support
 
@@ -105,25 +101,26 @@ New upstream versions need an explicit catalog entry.
 | Paper | 1.8.8, including verified public builds 443, 444 and 445 | Java 8 |
 | Velocity | 3.4.0-SNAPSHOT build 507 or later in that snapshot, and stable 3.4.0 | Java 17 |
 
-The server has its own Java requirements.
-A `supported` build can be `untested`. The `verified` label records a runtime check of that exact version and build on the stated platform and Java version.
-For example, Velocity 3.4.0-SNAPSHOT build 506 is unsupported, build 507 is verified, and a missing build is `unknown`.
+Choose Java for the server itself. The bytecode column describes only the addon.
+`supported` means the catalog permits installation. A supported build can still be `untested`.
+`verified` means that exact version and build passed a runtime check on the stated platform and Java version.
+For Velocity 3.4.0-SNAPSHOT, build 506 is unsupported, build 507 is verified and an unresolved build is `unknown`.
 Paper uses the public command map. A plugin that only contributes suggestions through console-specific events may produce no matches.
 
 ## Update or remove the addon
 
-Use `crafleet addons` or `crafleet addons list` to compare the declaration, active and pending versions, available update and connection.
+`crafleet addons` and `crafleet addons list` show the declared, active and pending versions, any available update and the connection status.
 Both read local information without querying providers.
 
 | Goal | Command | Result |
 | --- | --- | --- |
 | Finish an incomplete installation | `crafleet addons add console` | Preserves the declared official version, even if an upgrade is available. |
-| Upgrade an installed addon | `crafleet addons update console` | Prepares the version bundled with the CLI. A newer official version stays in place. |
+| Upgrade an installed addon | `crafleet addons update console` | Prepares the version listed by the installed CLI. A newer official version stays in place. |
 | Update all installed official addons | `crafleet addons update` | Succeeds without changes if none are installed. |
 | Remove completion | `crafleet addons remove console` | Removes the declaration and stages removal. Plugin data and command history remain. |
 
-Repeat the [plan and activation checks](#prepare-and-activate-the-addon) after changes.
-Repeating an already satisfied operation leaves the project unchanged.
+After a change, [review the plan and activate it](#prepare-and-activate-the-addon).
+If the project already matches the request, the command leaves it unchanged.
 For `--offline`, make sure the necessary resolution data and JARs are [cached](operations.md#check-the-cache-before-offline-maintenance).
 
 ### Review multiple projects
@@ -134,21 +131,21 @@ From a workspace root, preview changes for [selected projects](workspaces.md#sel
 crafleet --recursive addons add console --dry-run --json
 ```
 
-Read `result.items[]` for each project's `outcome`, `reason`, `before`, `after` and optional `pendingId`.
 In a preview, `result.summary.prepared` counts `would-prepare` items.
-During installation, eligible changes commit together. Download, checksum or plugin conflicts abort the transaction.
-Unsupported installs and named updates of absent addons are skipped.
-Partial skips and no-ops can exit 0. If **all** targets are skipped, the command exits 2 with `CHECK_FAILED` and `result.noEligibleTargets` set to `true`.
-`--yes` cannot override eligibility.
+To see which servers would change, read each project's `outcome`, `reason`, `before`, `after` and optional `pendingId` in `result.items[]`.
+
+During installation, eligible changes commit together. A failed download, checksum mismatch or plugin conflict aborts the transaction.
+Crafleet skips unsupported installations and named updates of absent addons, even with `--yes`.
+An unchanged project or some skipped targets can still give exit code 0. If **all** targets are skipped, the command exits 2 with `CHECK_FAILED` and `result.noEligibleTargets` set to `true`.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| No installation question | Check `crafleet addons info console`. The prompt requires a supported local target, no declared, active or pending addon, and an interactive terminal for input, output and errors. CI, `--json`, `--yes` and `--dry-run` suppress it. |
-| The preference cannot be read or saved | A read failure suppresses the automatic question. A save or installation failure reports a warning and still allows console input. Use the explicit installation commands. |
-| Declared or pending, but no active version | Check `crafleet deploy plan`. Starting an already running server or using `--active` leaves pending changes untouched. |
-| Active, but Tab is silent | Check `crafleet status`, `crafleet addons` and `crafleet logs --lines 100` for startup or plugin errors. Try a known prefix such as `ver` on Paper. |
+| No installation prompt | `crafleet addons info console` should show a supported build and no declared, active or pending addon. The prompt needs a terminal for input, output and errors. CI, `--json`, `--yes` and `--dry-run` suppress it. |
+| The preference cannot be read or saved | A read failure suppresses the prompt. A save or installation failure reports a warning and still allows console input. Use the [explicit installation commands](#prepare-and-activate-the-addon). |
+| Declared or pending, but no active version | Look for a pending installation in `crafleet deploy plan`. Starting an already running server or using `--active` leaves it untouched. |
+| Active, but Tab is silent | Confirm the server is running with `crafleet status` and the addon is connected with `crafleet addons`. Look for startup or plugin errors in `crafleet logs --lines 100`. Try a known prefix such as `ver` on Paper. |
 | `requiresAddonUpdate` in `addons --json` | The connected addon cannot accept changed limits. Update it and restart before relying on those settings. |
 | `ADDON_CONFLICT` | Inspect the declared and deployed sources for `CrafleetConsole` on Paper or `crafleetconsole` on Velocity. Another plugin owns that ID. Resolve it explicitly with [plugin management](operations.md#check-and-update-a-plugin). |
 | `ADDON_CHECKSUM` | Stop the installation. Verify the CLI release and cached artifact before retrying. |

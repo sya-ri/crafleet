@@ -1,52 +1,60 @@
 # Crafleet documentation
 
-Choose the task that matches the state of your server.
-Use `crafleet <command> --help` to check what your installed CLI supports.
-These guides follow the development branch. The [changelog](../CHANGELOG.md) identifies unreleased behavior.
+[Create a Paper server or Velocity proxy](getting-started.md) or [import a stopped server](operations.md#import-a-stopped-server) into a separate directory.
 
-## First use
-
-| Starting point | What you will do |
-| --- | --- |
-| [Create a Paper or Velocity project](getting-started.md) | Check the host, install a server, inspect the deployment, open the console and stop safely. |
-| [Import an existing server](operations.md#import-a-stopped-server) | Copy a stopped installation and check the new project before switching over. |
+These guides track the development branch.
+The [changelog](../CHANGELOG.md) marks unreleased changes.
+For the options in your installed version, run `crafleet <command> --help`.
 
 ## Run a server
 
-- **Check what is running.** [Inspect a server](operations.md#inspect-a-server-before-maintenance) or [follow its logs](operations.md#runtime).
-- **Install a plugin or upgrade a build.** [Select the source](operations.md#plugin-sources), [check for updates](operations.md#check-and-update-a-plugin) and [choose a deployment window](operations.md#choose-a-deployment-window).
-- **Keep the server available.** [Supervise an active installation](operations.md#supervision) or [restart a recovery group](workspaces.md#shared-recovery-groups).
-- **Work across servers.** [Create a workspace](workspaces.md), [select projects](workspaces.md#select-projects) and [review updates](workspaces.md#review-updates-across-projects).
-- **Complete a command.** Set up [shell completion](operations.md#diagnostics-and-completion) for the CLI or the [console addon](console.md#installation) for commands inside the server.
+- [Check server status](operations.md#inspect-a-server-before-maintenance) and [follow the logs](operations.md#log-display).
+- [Connect to the console](console.md), recall commands and [enable Tab completion](console.md#installation).
+- [Choose a plugin source](operations.md#plugin-sources) and [prepare an update](operations.md#check-and-update-a-plugin).
+- [Apply a pending update or defer it until a later restart](operations.md#choose-a-deployment-window).
+- [Restart a server automatically after a crash](operations.md#supervision).
+
+A [workspace](workspaces.md) groups projects on one host.
+You can [select a subset of servers](workspaces.md#select-projects), [review their updates](workspaces.md#review-updates-across-projects) or [restart servers that share data](workspaces.md#shared-recovery-groups).
 
 ## Manage files and data
 
-| I want to… | Start here |
+The [project layout](getting-started.md#project-layout) shows which files belong in Git.
+Check [how Crafleet handles secrets](files.md#secrets-and-formats) before saving server-generated files.
+
+- [Capture selected files](files.md#select-and-capture-files) and [review the diff](files.md#review-differences).
+- [Apply settings while the server is running](operations.md#running-settings-deployment).
+- [Share configuration defaults across hosts](files.md#local-configuration-from-examples).
+- [Migrate a legacy `config/` directory](files.md#migrate-legacy-projects) before [support ends](../DEPRECATION.md#legacy-configuration-management).
+
+## Backups and recovery
+
+- [Back up worlds, plugins and databases](backups.md)
+- [Configure PostgreSQL backups](postgresql-backup.md)
+- [Preview and restore a snapshot](backups.md#restore-a-snapshot)
+
+## Troubleshooting
+
+| Symptom | Where to check |
 | --- | --- |
-| Decide what belongs in Git | [Project layout](getting-started.md#project-layout) and [secrets](files.md#secrets-and-formats) |
-| Save a configuration change made by a server | [Capture selected files](files.md#select-and-capture-files) and [review differences](files.md#review-differences) |
-| Apply edits while players are connected | [Check which settings qualify](operations.md#running-settings-deployment) |
-| Share defaults across hosts | [Local configuration from examples](files.md#local-configuration-from-examples) |
-| Retire the old `config/` directory | [Migration](files.md#migrate-legacy-projects) and [removal schedule](../DEPRECATION.md#legacy-configuration-management) |
-| Protect worlds, artifacts and databases | [Plan a backup](backups.md) or [set up PostgreSQL](postgresql-backup.md) |
-| Restore a known snapshot | [Extract and apply a backup](backups.md#restore-a-snapshot) |
+| `BUSY` or `RECOVERY_REQUIRED` | [Identify the interrupted operation](recovery.md) before retrying. |
+| A plugin is up to date but players still see the old version | [Compare the locked, pending and running versions](deployments.md#why-the-versions-can-differ). |
+| A setting has an unexpected value | [Check which flag, environment variable or file takes precedence](settings.md#precedence). |
+| Tab gives no suggestions in the server console | [Check addon support](console.md#support) and [diagnose the connection](console.md#troubleshooting). |
+| Tab gives no suggestions for `crafleet` in the shell | [Set up shell completion](operations.md#diagnostics-and-completion). |
 
-## When something goes wrong
+## Reference
 
-- **Console suggestions are missing.** Check [addon support](console.md#support) and [diagnose the connection](console.md#troubleshooting).
-- **The CLI reports `BUSY` or `RECOVERY_REQUIRED`.** [Identify the interrupted operation](recovery.md) before attempting another change.
-- **An update finished but the old version is running.** [How changes reach a server](deployments.md) explains the difference between preparing, deploying and activating a change.
-- **A setting has an unexpected value.** Check the [precedence rules](settings.md#precedence) and inspect where the value came from.
-
-## Look up a contract
-
-- [Runtime settings](settings.md) lists keys, defaults, limits and restart requirements.
-- [Automation](automation.md) describes JSON results, exit codes, confirmations and console sessions.
-- [Deprecations](../DEPRECATION.md) lists compatibility aliases and replacements.
-- [Release notes](../CHANGELOG.md) link to each version's installation and upgrade information.
+- [Runtime settings and defaults](settings.md)
+- [JSON output, exit codes and unattended operation](automation.md)
+- [Deprecated options and replacements](../DEPRECATION.md)
 
 ## Work on Crafleet
 
-Start with [Contributing](../CONTRIBUTING.md), then choose [CLI and packaging checks](development.md), [addon development](../addons/README.md), [real-server fixtures](../tests/fixtures/README.md) or [release preparation](releasing.md).
+- [Contributing](../CONTRIBUTING.md)
+- [CLI development and packaging](development.md)
+- [Addon development](../addons/README.md)
+- [Real-server fixtures](../tests/fixtures/README.md)
+- [Release procedure](releasing.md)
 
-For an AI assistant operating a server project, see the [Crafleet skill](../skills/crafleet/SKILL.md) and [installation instructions](development.md#use-the-crafleet-skill).
+For AI-assisted server maintenance, [review the Crafleet skill](../skills/crafleet/SKILL.md) and its [installation instructions](development.md#use-the-crafleet-skill).
