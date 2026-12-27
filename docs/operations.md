@@ -1,135 +1,395 @@
 # Server operations
 
-For installation, see the [README](../README.md). Commands below run from a project directory; use `-C <directory>` to select another project.
+On the server host, run commands in the directory containing `crafleet.yaml` or pass `-C` with the project path.
+For a first installation, [create a server](getting-started.md) or [import a stopped server](#import-a-stopped-server).
+After an interruption, [check recovery state](recovery.md) before preparing another change.
+
+## Inspect a server before maintenance
+
+```sh
+crafleet status
+crafleet deploy plan
+crafleet doctor --json
+crafleet plugins
+crafleet server
+```
+
+First confirm the project name and process state in `status`. If the state is `unknown`, establish which process owns the server before making changes. A PID alone cannot identify it.
+
+Compare the launch ID in `status` with the active installation on disk in `deploy plan`.
+[These IDs can differ](deployments.md) after a live settings change.
+The plan lists all pending plugins and managed paths, including unchanged entries.
+If a list ends with “more”, use `deploy plan --json` for the full list.
+
+Even when the plan says `Recovery required: no`, look for `deployment.recovery` in `doctor --json`.
+The plan checks the local deployment journal. An interrupted file capture or group operation can still [require recovery](recovery.md).
+
+Before [updating a plugin](#check-and-update-a-plugin), compare **ACTIVE**, **PENDING** and **LOCKED** in the plugin and server listings.
+`crafleet files diff` shows changes in saved files and in `runtime/`.
+
+## Import a stopped server
+
+If Crafleet already manages the source, use that project or a [verified restore](backups.md#restore-a-snapshot).
+For an unmanaged server, resolve any queued JARs in `plugins/update/` and stop the server and all other writers.
+**`--stopped` confirms that the source is already stopped.** The command cannot shut it down for you.
+
+Choose an empty destination outside the source tree. The example imports a Paper 26.2 server from `old-server/` into `my-server/`.
+Supply the actual project name, type and version. If the JAR has a different name or location from `old-server/server.jar`, add `--server-jar` with its source-relative path.
+
+```sh
+crafleet import ./old-server ./my-server --name survival --type paper --version 26.2 --stopped --dry-run --json
+```
+
+Before copying, verify the destination in `result.target`, the file count in `result.files` and the plugin IDs in `result.plugins`.
+
+```sh
+crafleet import ./old-server ./my-server --name survival --type paper --version 26.2 --stopped
+crafleet -C ./my-server validate
+crafleet -C ./my-server deploy plan
+crafleet -C ./my-server plugins
+cd ./my-server
+```
+
+Import copies the server and plugin JARs into `imports/` as local sources, populates `runtime/` and prepares an installation without contacting providers.
+Java stays stopped. If the copy fails partway through, Crafleet blocks startup in the incomplete destination.
+Keep that directory for inspection and retry in a fresh one.
+
+Before the first start, [configure backups](backups.md#register-a-repository) for existing worlds and databases.
+[Register credentials](files.md#secrets-and-formats) before capturing selected runtime files into `files/`.
+Keep the source copy stopped while the imported server uses its ports or databases.
+
+After [starting and checking the new server](getting-started.md#start-and-check-the-server), take a [cold backup](backups.md#create-a-cold-backup) and verify it before retiring the original.
+A snapshot taken before the first deployment can preserve the files but lack the active installation that `backup apply` requires.
 
 ## Artifacts and deployment
 
-| Command | Effect |
-| --- | --- |
-| `plugins`, `server` | Show declared, locked, pending, and active versions locally. |
-| `plugins --latest`, `server --latest` | Add the provider's latest eligible version. |
-| `plugins check [names...]`, `server check` | Report updates without changing files. |
-| `plugins add <sources...>`, `plugins remove <names...>` | Change declarations and prepare pending; removal retains plugin data. |
-| `plugins update [names...]`, `server update` | Select versions and prepare pending. No plugin names selects all; plugin `--to` requires one name. |
-| `install` | Reproduce unchanged lock entries and resolve changed declarations. `--frozen-lockfile` rejects missing or stale entries. |
-| `deploy plan`, `deploy discard` | Inspect or discard pending; discard retains declarations and lock. |
-| `deploy apply` | Apply pending to a stopped server after a backup when configured; leave it stopped. |
+### Check and update a plugin
 
-`start`, `run`, and `restart` can apply pending after shutdown, file checks, and a backup when configured. Omitting `backup.repository` skips automatic backups; configured backup failures block deployment. `--active` uses the deployed installation. Routine server updates retain the declared Minecraft version; plugin versions are opaque provider labels, not SemVer ranges.
-
-### Running settings deployment
-
-Use `crafleet deploy apply --force --dry-run` to inspect a settings-only deployment, then `crafleet deploy apply --force` to write it while running. An active installation must exist, JARs and launch settings must be unchanged, and every file write or deletion must be YAML, JSON, TOML, or properties. A pending installation containing unsupported changes is rejected in full; use `restart` for JAR, launch, or binary world/data changes. Starting, stopping, and unknown process states cannot be overridden.
-
-The command writes files on disk; it does not confirm that Java has loaded them. Restart is the default advice for Paper; use a component's reload only when that component explicitly supports it. Crafleet never sends a common reload command. See [Paper commands](https://docs.papermc.io/paper/reference/commands/) and [Velocity commands](https://docs.papermc.io/velocity/built-in-commands/).
-
-The server may overwrite these files later. Text formats can contain plugin save data as well as settings, so review the pending changes before forcing them. Only files being changed are checked against runtime; unrelated world updates do not block the operation. Conflicts in selected files, changed saved inputs, unsafe paths, and interrupted operations still block deployment.
-
-Live deployment skips the full cold backup even when a repository is configured. It retains tokenized preimages of changed settings at `.crafleet/live-deploy/<operation-id>.json`. Keep these private files with the project. They contain settings only. A standalone live deployment that fails before committing tries to roll back its own writes. `LIVE_DEPLOY_ROLLED_BACK` means rollback succeeded and a new deployment can be prepared. Java and persisted runtime intent stay the same.
-
-If a standalone live deployment is still interrupted, stop the server and run `recover` to roll back. If you have reviewed the runtime files and want to keep them, including any settings applied manually, use:
+Use the name from `crafleet plugins`. For a project that already declares LuckPerms, check its release and compare it with the installed versions.
 
 ```sh
-crafleet recover --keep-runtime --dry-run
-crafleet recover --keep-runtime --yes
+crafleet plugins check LuckPerms
+crafleet plugins --latest
 ```
 
-This can run with Java up. It archives the settings-only journal, discards its uncommitted pending installation, and leaves runtime files, saved files, and configuration observations as they are. Review `files diff` before preparing the next deployment. Apply any plugin-specific reload separately to activate manual edits.
+`plugins check` queries providers without changing declarations or runtime data. Omit the name to check all declared plugins.
 
-`deploy plan` distinguishes the deployed installation from the runner's launch identity and reports activation as unconfirmed after a live deployment. A manual reload cannot be verified by Crafleet. Complete recovery groups use the same settings-only path for every member when any member is running; all members are checked before writing. An interrupted live group is rolled back after shutdown unless the complete group had committed.
+- **Up to date** means the lock matches the provider. Compare **ACTIVE** and **LOCKED** in `plugins --latest` to see whether the update has reached disk.
+- **Local file** means you need to [reimport the JAR](#use-a-local-jar) after rebuilding it.
+- For **update available**, preview the new selection before preparing the update.
 
-A workspace-wide `plugins check` reports each available download once and lists the projects that need it. Releases that resolve to different artifacts stay separate. Use `plugins check --by-project` to see each project's locked and latest versions, or `--filter <project>` to check one project. JSON results include each project's checks.
+```sh
+crafleet plugins update LuckPerms --dry-run
+```
+
+The preview can leave versions unresolved. The next command selects the release and checks the JAR.
+For a specific provider version, add `--to <version>` with exactly one plugin name.
+**Omitting all names selects every declared plugin for update.**
+
+```sh
+crafleet plugins update LuckPerms
+crafleet plugins
+crafleet deploy plan
+```
+
+The new version should be pending and the active version unchanged.
+The update prepares the entire project, so review other pending changes before [choosing a deployment window](#choose-a-deployment-window).
+
+For the server JAR, `crafleet server check` reports available builds and `crafleet server --latest` also shows local versions.
+Run `crafleet server update` to prepare the new build. For official Paper and Velocity sources, `--to` selects a build of the declared version.
 
 ### Plugin sources
+
+`crafleet plugins add modrinth:luckperms` prepares the latest eligible release of LuckPerms.
+To remove it later, `crafleet plugins remove LuckPerms` stages removal and leaves its data directory in place.
+
+`plugins add` accepts one or more sources in these formats.
 
 ```text
 modrinth:<project>@<version>
 spigotmc:<resource-id>@<version>
 hangar:<project>@<version>
-github:<owner>/<repo>@<tag>#<asset-name>
-file:../build/MyPlugin.jar
-file:../build/MyPlugin-*.jar
+github:<owner>/<repo>@<tag>#<asset-name>.jar
 ```
 
-Omit a provider version for its latest eligible release. The lock records exact bytes and SHA-256. Local paths are relative to `crafleet.yaml`; a glob must match exactly one file. Structured YAML such as `{ provider: file, path: ../build/MyPlugin.jar }` is also accepted. Restricted providers may require a separately downloaded `file:` source.
+Omit the `@version` or `@tag` segment to request the latest eligible release.
+Keep the asset name for GitHub releases. Version labels belong to the provider and are treated as exact strings.
+Some providers require you to obtain the JAR separately and use a local source.
 
-`plugins inspect <jar>` reads the identity without executing the JAR: `name` from `plugin.yml` or `paper-plugin.yml`, or `id` from `velocity-plugin.json`. Use that identity in subsequent commands. Identity changes, incompatible plugins, and missing required dependencies are rejected.
+To browse Modrinth, run `crafleet plugins add` without sources in an online terminal with one project selected.
+Press Right Arrow to browse versions, Space to select, `a` to include prereleases and Enter to review and confirm.
+The picker is unavailable in CI and with `--offline`, `--json` or `--yes`.
+With `--dry-run`, it can search online without downloading or staging the selected JARs.
 
-Run `plugins add` without sources for the interactive Modrinth browser. Space selects a release, Right Arrow opens versions, `a` includes prereleases, and Enter reviews then confirms. It requires one project and an online terminal outside CI; scripts use explicit sources. `--dry-run` can search but does not download or stage JARs.
+### Use a local JAR
+
+Keep your build output outside `runtime/`. Inspect the descriptor before adding the JAR.
+
+```sh
+crafleet plugins inspect ../build/MyPlugin.jar
+crafleet plugins add file:../build/MyPlugin.jar
+crafleet plugins
+```
+
+`plugins inspect` reads the descriptor without executing the JAR.
+For later commands, use the reported plugin ID. It comes from `name` in `plugin.yml` or `paper-plugin.yml`, or `id` in `velocity-plugin.json`, and can differ from the filename.
+Crafleet rejects platform mismatches, missing required dependencies and changes of identity during an update.
+
+Source paths are relative to `crafleet.yaml`.
+A quoted glob such as `'file:../build/MyPlugin-*.jar'` must match exactly one JAR.
+The equivalent structured form for a single path is `{ provider: file, path: ../build/MyPlugin.jar }`.
+
+When you rebuild the JAR at the same path, run `crafleet plugins update MyPlugin` to import the new bytes.
+For an imported local server JAR, update the declared source file and run `crafleet server update`.
+Local sources do not accept `--to`. Keep the previous JARs available for restores unless snapshots embed them.
+
+### Prepare edits from Git
+
+After pulling changes to declarations or saved files, preview the installation in the project directory.
+
+```sh
+crafleet validate
+crafleet files diff
+crafleet install --dry-run
+```
+
+Resolve [file conflicts](files.md#review-differences) before continuing.
+Run `crafleet install` to reuse matching lock entries and resolve changed declarations.
+When deploying a reviewed lock from Git, use `crafleet install --frozen-lockfile` instead to reject missing or stale entries.
+A frozen install can still fetch missing bytes. Add `--offline` when all required artifacts are already available locally.
+
+Check `crafleet deploy plan` after installation.
+If the prepared content matches the active installation, there may be no pending entry.
+To drop a prepared change, preview `crafleet deploy discard --dry-run`, then confirm `crafleet deploy discard`.
+The declaration and lock survive the discard, so [another install can prepare the same change](deployments.md#why-another-install-can-bring-an-update-back).
+
+### Check the cache before offline maintenance
+
+`crafleet cache info` shows the shared JAR cache and its size.
+`crafleet cache verify` rehashes complete entries already present. It can pass even when a required JAR is missing.
+If a check fails, the command exits 3 and leaves the files intact. Isolate the corrupt entry and obtain the exact locked bytes again without changing the lock.
+
+While the host still has network access, use the account and `CRAFLEET_HOME` that will run maintenance.
+
+1. Run `crafleet install --frozen-lockfile` to fetch missing artifacts for the reviewed lock, then inspect `crafleet deploy plan`.
+2. If the project uses restic, run `crafleet tools prepare restic` to install the pinned executable.
+3. For projects with backups enabled, verify [repository access](backups.md#register-a-repository) before disconnecting. The repository must remain reachable during maintenance.
+
+### Choose a deployment window
+
+If servers share a database, [select the whole group](workspaces.md#shared-recovery-groups).
+Run `crafleet doctor --json`. If `backup.repository` reports `skip`, **the update will proceed without an automatic backup**.
+With a repository configured, verify access and identity with `crafleet backup check --repository-only`.
+An ordinary deployment over existing data then requires a successful cold backup, even if Java has already stopped.
+
+| Current state and goal | Command |
+| --- | --- |
+| Running, apply pending during maintenance | `crafleet restart` |
+| Stopped, apply pending and launch | `crafleet start` |
+| Stopped, apply pending and leave Java stopped for inspection | `crafleet deploy apply` |
+| Running, restart the deployed installation and leave pending untouched | `crafleet restart --active` |
+| Stopped, launch the deployed installation and leave pending untouched | `crafleet start --active` |
+
+On an already running server, `start` leaves pending changes untouched.
+`--active` requires a previously deployed installation.
+Paper launches may require [Minecraft EULA consent](automation.md#consent-and-previews).
+
+If only configuration files changed, check whether you can [write the new settings to disk while Java is running](#running-settings-deployment).
+
+After an update, run `crafleet status`, `crafleet deploy plan` and `crafleet plugins` or `crafleet server` again.
+The reviewed pending ID should now be active, with no pending installation.
+After startup, check `crafleet logs --lines 100` for errors and test the updated plugin in the game.
+
+If a restart fails, check the process state **before** retrying. The old server can still be running if a prerequisite failed.
+After shutdown, a failed file check or backup leaves it stopped.
+For `JAR_DRIFT` or `UNMANAGED_JAR`, compare the unexpected JAR with the declared sources.
+For `DEPLOY_INTERRUPTED`, [inspect the journal and preview recovery](recovery.md) before another deployment.
+
+### Running settings deployment
+
+While Java runs, Crafleet can write changes to YAML, JSON, TOML and properties files.
+A single unsupported change blocks the entire deployment with `LIVE_DEPLOY_UNSUPPORTED`.
+For JARs, changes to the server or Java declaration, or binary world data, plan a [managed restart](#choose-a-deployment-window).
+
+> [!WARNING]
+> A live settings deployment skips the cold backup even with a configured repository.
+> A text file can contain plugin save data. Java may keep using the old settings or write them back later.
+
+1. Review `crafleet files diff`. If the edits are still only in `files/`, run `crafleet install`.
+2. In `crafleet deploy plan`, confirm the server is running and note the active and pending IDs.
+3. Run `crafleet deploy apply --force --dry-run`. This checks file formats and verifies that JARs and launch settings match. Review every path under **Live settings**, including deletions.
+4. To apply the reviewed changes, run `crafleet deploy apply --force`. Record the path under **Settings preimages** and check `crafleet deploy plan` again.
+
+Crafleet rechecks the selected paths, so an unrelated world save can continue.
+Conflicting edits to these files, changed saved inputs, unsafe paths and recovery journals block the operation.
+`--force` cannot override a starting, stopping or unknown process.
+
+If any group member is running, Crafleet checks every member before writing the first file.
+Stopped members stay stopped. Running Java processes and recorded runtime intent stay unchanged.
+If all selected servers have stopped since the preview, `deploy apply` follows the ordinary stopped deployment procedure.
+
+`.crafleet/live-deploy/<operation-id>.json` contains the previous settings with secret references in place of their values.
+Keep this file private. It cannot restore worlds or databases.
+
+A successful write advances the installation on disk. Activation in the current process remains `unconfirmed`.
+Restart Paper to load the new settings, or use a component-specific reload only where the component explicitly supports it.
+Crafleet never issues a generic reload command.
+See the [Paper](https://docs.papermc.io/paper/reference/commands/) and [Velocity](https://docs.papermc.io/velocity/built-in-commands/) command references.
+
+### Recover a live settings deployment
+
+Check `crafleet recover --help` on the affected host.
+Automatic rollback and `--keep-runtime` are [under development](../CHANGELOG.md) and unavailable in 0.5.9.
+
+If the error is `LIVE_DEPLOY_ROLLED_BACK`, the standalone operation restored its own writes.
+Java and the recorded intent stayed unchanged. Review `crafleet files diff` and prepare the change again.
+
+For `DEPLOY_INTERRUPTED`, leave the journal intact.
+
+**Recovery group.** Stop all members and [preview recovery for the entire group](recovery.md#preview-ordinary-recovery).
+An incomplete deployment rolls back on every member, including those that finished writing. A committed group keeps the new state.
+
+**Standalone server.** Decide whether to keep the current files before stopping Java.
+For ordinary recovery, stop the server and [preview recovery](recovery.md#preview-ordinary-recovery) before running `crafleet recover`.
+This reverses incomplete writes or finishes recording an already applied installation.
+
+To retain the current files, including manual fixes, you can leave Java running and preview `--keep-runtime`.
+
+```sh
+crafleet recover --keep-runtime --dry-run
+```
+
+Confirm `crafleet recover --keep-runtime` only if you want to discard any uncommitted pending entry from this deployment.
+It archives the settings-only journal and preserves runtime files, saved files and previous file observations.
+`--keep-runtime` cannot be combined with `--unlock` or used for a recovery group.
+Review `crafleet files diff` and `crafleet deploy plan` before preparing the next change.
 
 ## Runtime
 
-| Command | Effect |
-| --- | --- |
-| `status` | Show state counts and one row per server in a table, including for a single project. Narrow terminals use one field table per project. JSON includes full installation IDs. |
-| `start`, `restart`, `stop` | Start, gracefully restart, or stop and verify Java's exit. |
-| `run` | Start and follow logs; Ctrl-C requests shutdown. |
-| `console` | Show recent logs and accept commands; Ctrl-C detaches. |
-| `logs --follow` | Follow logs; detaching leaves Java running. |
-| `command <text>` | Send one command to the managed runner. |
-| `supervise` | Restart one project's active installation while respecting intentional stops. |
+### Start and stop Java
 
-Stop timeouts do not force termination. An unidentifiable process is reported as `unknown` and needs inspection.
+`crafleet start` launches a prepared installation in the background. Once the server is ready, [attach to its console](#console-history-and-completion) to send commands.
+For a foreground session, use `crafleet run`. **Ctrl-C in `run` requests a graceful shutdown.**
+
+The runner waits for both a startup message and a successful server status ping.
+After `START_TIMEOUT`, Java may still be running. Check `crafleet status` and the latest logs before trying again.
+If the ping fails, verify `server-ip` and `server-port` in Paper's `runtime/server.properties` or `bind` in Velocity's `runtime/velocity.toml`.
+
+`status` shows the observed state, recorded intent, Java and runner PIDs, last exit and short launch ID.
+Narrow terminals show these as a field list. For the full ID, run `crafleet status --json`.
+A successful query can still report `unknown`.
+
+`crafleet stop` records stopped intent, sends `stop` to Paper or `end` to Velocity and waits for Java to exit without applying pending changes.
+Verify that `status` reports `stopped`. Even with broken YAML, you can reach a server directly by directory from the workspace root.
+
+```sh
+crafleet -C servers/lobby status
+crafleet -C servers/lobby stop
+crafleet -C servers/lobby status
+```
+
+If shutdown times out, check status and logs. Crafleet never escalates a timeout to a forced kill automatically.
+`stop --force` requires confirmation and targets only the authenticated runner's Java child.
+Forced termination can lose data and cannot resolve an unknown process identity.
 
 ### Log display
 
-Console and log commands preserve ANSI and Minecraft colors in terminals; redirected output, `TERM=dumb`, and nonempty `NO_COLOR` use plain text.
-JSON preserves the original log text. Unsafe terminal controls remain disabled.
-Paper and Velocity launches default to `-Dterminal.ansi=true` and `-Dterminal.jline=false`; explicit `java.args` override them on the next start.
+```sh
+crafleet logs --lines 50
+crafleet logs --follow
+```
+
+`--lines 50` prints the last 50 lines. `--follow` prints recent output and follows new lines until you detach with Ctrl-C.
+Neither command starts or stops the server.
+
+Terminals display ANSI and Minecraft colors. Redirected output, `TERM=dumb` and a nonempty `NO_COLOR` use plain text.
+The terminal view filters unsafe controls. JSON retains the original log text.
+Paper and Velocity launches default to `-Dterminal.ansi=true` and `-Dterminal.jline=false`.
+Explicit `java.args` override those defaults on the next launch using that configuration.
 
 ### Supervision
 
-After a successful explicit start, run `crafleet -C <project> supervise` in a separate terminal or foreground OS service. It restarts server-initiated exits and crashes after 10 seconds, using active artifacts offline. The limit is five automatic starts in five minutes. Failed readiness or an exhausted budget requires an explicit successful start/restart to re-arm.
-
-`stop` and cancelling `run` persist stopped intent. The supervisor respects that intent and waits during maintenance. Unknown processes, interrupted operations, and unsafe locks block automatic starts. It never applies pending, accepts fresh EULA consent, or force-kills Java.
-
-SIGINT/SIGTERM to the supervisor gracefully stops Java but preserves intent for the next supervisor or host start. A project without recorded intent is not started implicitly. Every runtime operator must use Crafleet 0.2.0 or later; upgrade supervisors before adopting newer declaration fields.
-
-For systemd, invoke `supervise` directly with fixed executable paths, `Restart=on-failure`, `RestartPreventExitStatus=2 3 4`, and no automatic SIGKILL fallback. An unconditional `start` in the service would override intentional stops. Crafleet does not install services.
-
-## Workspaces
-
-Create `crafleet-workspace.yaml` above independent projects:
-
-```yaml
-schemaVersion: 1
-projects:
-    - servers/*
-```
-
-Each project retains its own declaration and installation; the workspace shares a lock. `workspace list` shows members. Workspace-root read commands show all members, while mutations and single-project commands offer an interactive selection. In scripts, explicitly use `-r`, `--filter <name-or-path-pattern>`, or `-C <project>`. `--yes` does not select targets; zero matches is an error. `console`, `logs`, and `supervise` require one project.
-
-Discovery stays within the workspace patterns and excludes hidden and runtime/config/node_modules directories. Use `!servers/retired/**` to exclude a subtree.
-
-Servers sharing a database need the same `backup.group` and compatible database, repository, artifact, and retention settings. Select every group member for `start`, `restart`, `deploy apply`, `backup create`, and `backup apply`. For startup and deployment, omit `backup.repository` on every member to skip automatic backups, or configure the same alias on every member. Mixed configured/unconfigured members and differing aliases are rejected. Artifact preparation may target a subset. See [backups](backups.md) for recovery.
-
-## Diagnostics and completion
-
-`validate` checks declarations and metadata; `doctor` checks Java, managed files, runtime, backups, and persistent completion. `doctor --json` or `--dry-run` is read-only. Interactive diagnosis may offer completion setup after a preview and confirmation.
+To restart a server automatically after a crash or server-initiated exit, start it once with `crafleet start`.
+Once `status` shows running intent, launch the supervisor in another terminal or as a foreground OS service.
 
 ```sh
-crafleet completion install
-crafleet completion install bash --dry-run
-crafleet doctor --shell bash
+crafleet -C servers/lobby supervise
 ```
 
-Supported shells are Bash, Zsh, Fish, and PowerShell. The installer detects the calling shell or asks for one, shows changed paths, and preserves text outside its managed blocks. Edited or custom settings are not overwritten. For explicit noninteractive setup, use `completion install <shell> --yes`. Open a new shell or use the displayed loading command afterward; diagnosis cannot prove completion is loaded in the current terminal.
+The supervisor waits for maintenance to finish and restarts only the active installation, using local artifacts.
+A project with no recorded intent stays idle. Unknown process identity, unsafe locks and interrupted operations block automatic starts.
+The supervisor never applies pending changes, accepts fresh EULA consent or force-kills Java.
 
-For manual setup, generate and load a script with `completion <shell>`. Completion uses local state without querying providers or executing commands. Use [JSON results](automation.md) for scripts.
+By default, the supervisor waits 10 seconds before an automatic start and allows five starts in five minutes.
+If startup fails or you see `SUPERVISION_LIMIT`, check the logs and fix the cause.
+A successful explicit `start` or `restart` re-enables automatic starts.
+See [supervision limits](settings.md#catalog) to check overrides.
+
+Use `crafleet stop` when the server should stay down. Sending `stop` through the game console can look like a server-initiated exit and trigger another start.
+SIGINT or SIGTERM to the supervisor stops Java gracefully while preserving intent for the next supervisor or host start.
+
+For systemd, invoke `supervise` directly with fixed executable and project paths.
+Use `Restart=on-failure` and `RestartPreventExitStatus=2 3 4`, and disable automatic SIGKILL fallback.
+An unconditional `start` would override intentional stops.
+Crafleet leaves service installation to the operator.
+Use Crafleet 0.2.0 or later for all runtime operations and upgrade supervisors before introducing newer declaration fields.
 
 ## Console history and completion
 
-Up/Down recalls saved commands for the current server and restores the draft when you return to the newest position. History keeps the latest 1,000 nonempty submissions, and consecutive duplicates are collapsed.
+On a running Paper server, `crafleet command "list"` asks for the connected players.
+The reply confirms that the runner sent the command. Look for the player list in `crafleet logs`.
+
+For an interactive session, attach with `crafleet console`. **Ctrl-C detaches and leaves Java running.**
+See [console editing and history](console.md#console-editing-and-history) for recalling commands and scrolling logs.
+For scripts, use the [JSON console protocol](automation.md#json-console-sessions).
 
 ### Console completion addon
 
-`console` can offer installation of the optional completion addon before entering the screen. Command history works without it. Read the [addon guide](../addons/console/README.md) for the three choices, per-server dismissal, `--ask-addon`, manual `addons` commands and compatibility. JSON console sessions remain non-interactive and never offer installation.
+To complete server commands with Tab, [check support and prepare the addon](console.md#installation).
+For completion of CLI commands at your shell prompt, use [shell setup](#diagnostics-and-completion).
+
+## Workspaces
+
+From the [workspace root](workspaces.md), run `crafleet -r status` to see every member.
+Try [project filters](workspaces.md#select-projects) with `status` before using them for changes.
+
+### Shared recovery groups
+
+When projects write to the same database, configure a recovery group and select every member for deployment.
+[Plan a group restart](workspaces.md#shared-recovery-groups) even if you prepared a change for only one member.
+
+## Diagnostics and completion
+
+`crafleet validate` checks declaration syntax, artifact sources, lock and installation metadata, and managed file conflicts.
+A new project can pass before the first install creates its lock. File syntax can also pass even if a plugin rejects an option.
+
+`crafleet doctor --json` checks Java, active JAR hashes, runtime identity, backup configuration and shell completion without making changes.
+For a repository, `doctor` checks the path. Verify [decryption and access](backups.md#register-a-repository), database connectivity and [snapshot integrity](backups.md#inspect-snapshots) separately.
+
+Shell completion supports Bash, Zsh, Fish and PowerShell. To preview and install it for Bash, run these commands.
+
+```sh
+crafleet completion install bash --dry-run
+crafleet completion install bash
+crafleet doctor --shell bash
+```
+
+Review the displayed paths before confirming installation. The installer preserves text outside managed blocks and refuses to overwrite edited or custom settings.
+`doctor --shell bash` checks the saved setup. To load it now, open a new shell or run the displayed loading command.
+
+Omit the shell in `completion install` to detect it or choose interactively.
+Interactive `doctor` may also offer setup after a preview.
+For approved unattended setup, use `completion install <shell> --yes`.
+For manual loading, generate the script with `completion <shell>`.
+Suggestions use local state without running the suggested commands or querying artifact providers.
 
 ## Runtime limits
 
-The documented limits are defaults. Configure supported limits with `settings` in project/workspace YAML, `CRAFLEET_SETTINGS_*`, or repeatable `--set key=integer`. Use `settings list` for defaults and `settings show` for effective values and sources. Supported limits accept integer `-1`; polling intervals and buffer/page sizes remain positive. See the [settings reference](settings.md) for all keys, precedence, deprecated inputs and restart requirements.
+Inspect `crafleet settings show` to see the effective value and source of a timeout or size limit.
+If a limit blocks recovery, preserve the journal and review the [settings catalog](settings.md#catalog) and [restart requirements](settings.md#when-changes-apply) before changing it.
 
 ## Command progress
 
-Human-readable commands show fast results directly. Longer commands display live progress in terminals and periodic updates on redirected stderr. Interrupted inspections may show partial results before their error.
-Use `--json` for structured results without progress output. See the [automation contract](automation.md) for the output format.
+Short commands print results directly. Longer commands show progress in a terminal or periodically on redirected stderr.
+An interrupted inspection can display partial results before an error.
+Use [JSON output](automation.md) when a script needs to distinguish partial results, checks and completed changes.

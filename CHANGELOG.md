@@ -1,6 +1,7 @@
 # Changelog
 
-Release-specific installation and upgrade guidance is in [docs/releases](docs/releases).
+Changes under **Unreleased** may be missing from your installed CLI.
+For older commands and configuration keys, see [deprecations and replacements](DEPRECATION.md).
 
 ## Unreleased
 
@@ -14,6 +15,8 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## 0.5.9 - 2026-12-07
 
+[Installation and upgrade notes](docs/releases/v0.5.9.md)
+
 ### Changed
 
 - Show single-project and workspace status in the same table format, with state counts, process IDs, last exit, and short active installation IDs.
@@ -21,6 +24,8 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 - Group workspace plugin updates by the available artifact. Use `plugins check --by-project` to see the per-project checks.
 
 ## 0.5.8 - 2026-12-07
+
+[Installation and upgrade notes](docs/releases/v0.5.8.md)
 
 ### Added
 
@@ -38,6 +43,8 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## 0.5.7 - 2026-12-04
 
+[Installation and upgrade notes](docs/releases/v0.5.7.md)
+
 ### Added
 
 - Support `copy`, `merge`, and `exclude` modes in managed file patterns. Copy mode handles generated data byte for byte, skips structured parsing, and reports divergent edits as conflicts.
@@ -48,9 +55,13 @@ Release-specific installation and upgrade guidance is in [docs/releases](docs/re
 
 ## 0.5.6 - 2026-12-04
 
+[Installation and upgrade notes](docs/releases/v0.5.6.md)
+
 Publication stopped when the release build detected an out-of-date bundled guide. The file pattern modes ship in 0.5.7.
 
 ## 0.5.5 - 2026-11-15
+
+[Installation and upgrade notes](docs/releases/v0.5.5.md)
 
 ### Changed
 
@@ -61,6 +72,8 @@ Publication stopped when the release build detected an out-of-date bundled guide
 - Keep supervision running when a server exits during a status query, while retaining unknown state for mismatched runners and uncleared lifetime guards.
 
 ## 0.5.4 - 2026-10-19
+
+[Installation and upgrade notes](docs/releases/v0.5.4.md)
 
 ### Added
 
@@ -84,6 +97,8 @@ Publication stopped when the release build detected an out-of-date bundled guide
 
 ## 0.5.3 - 2026-09-21
 
+[Installation and upgrade notes](docs/releases/v0.5.3.md)
+
 ### Fixed
 
 - Distinguish selected console completion candidates, status messages, and keyboard hints with consistent colors while preserving readable output when colors are disabled.
@@ -95,11 +110,15 @@ Publication stopped when the release build detected an out-of-date bundled guide
 
 ## 0.5.2 - 2026-09-21
 
+[Installation and upgrade notes](docs/releases/v0.5.2.md)
+
 ### Added
 
 - Persistent console command history and optional Paper/Velocity tab completion, with per-server installation prompts and official `addons` management commands.
 
 ## 0.5.1 - 2026-09-20
+
+[Installation and upgrade notes](docs/releases/v0.5.1.md)
 
 ### Added
 
@@ -113,6 +132,8 @@ Publication stopped when the release build detected an out-of-date bundled guide
 
 ## 0.5.0 - 2026-09-16
 
+[Installation and upgrade notes](docs/releases/v0.5.0.md)
+
 ### Added
 
 - Command progress on stderr, including elapsed time and download byte counts, with human-readable results shown as projects and items finish. JSON output retains complete results without progress output.
@@ -125,11 +146,15 @@ Publication stopped when the release build detected an out-of-date bundled guide
 
 ## 0.4.1 - 2026-09-12
 
+[Installation and upgrade notes](docs/releases/v0.4.1.md)
+
 ### Fixed
 
 - Supervision no longer treats normal operation lock handoffs as stale locks after interrupted reads or consecutive publication observations. Election, polling, and shutdown compare lock identities and retry; persistently unsafe locks still block.
 
 ## 0.4.0 - 2026-09-11
+
+[Installation and upgrade notes](docs/releases/v0.4.0.md)
 
 ### Added
 
@@ -148,6 +173,8 @@ Publication stopped when the release build detected an out-of-date bundled guide
 
 ## 0.3.1 - 2026-09-11
 
+[Installation and upgrade notes](docs/releases/v0.3.1.md)
+
 ### Added
 
 - `config.files` ordered discovery globs: omission keeps defaults, a list replaces them, and `[]` disables new discovery. Missing/non-directory roots yield no candidates.
@@ -159,6 +186,8 @@ Publication stopped when the release build detected an out-of-date bundled guide
 - `config list --candidates` lists only unmanaged files; use `config list` for managed files.
 
 ## 0.3.0 - 2026-09-10
+
+[Installation and upgrade notes](docs/releases/v0.3.0.md)
 
 ### Added
 
@@ -178,11 +207,15 @@ Publication stopped when the release build detected an out-of-date bundled guide
 
 ## 0.2.1 - 2026-09-09
 
+[Installation and upgrade notes](docs/releases/v0.2.1.md)
+
 ### Fixed
 
 - Supervision retries transient lock contention during election, polling, and shutdown without stopping healthy Java. Abandoned/malformed locks and duplicate supervisors still block operation.
 
 ## 0.2.0 - 2026-09-09
+
+[Installation and upgrade notes](docs/releases/v0.2.0.md)
 
 ### Added
 
@@ -199,6 +232,8 @@ Publication stopped when the release build detected an out-of-date bundled guide
 - CLI supports Node.js 24–26; development requires 24.11.1 or later.
 
 ## 0.1.0 - 2026-08-30
+
+[Installation and upgrade notes](docs/releases/v0.1.0.md)
 
 ### Added
 

@@ -1,17 +1,29 @@
 # Runtime settings
 
-Operational limits for files, backups, downloads, the runner and the console can be configured per key. Defaults preserve the existing behavior. `crafleet settings list` lists the catalog and `crafleet settings show` lists effective values with their sources. Both accept `--json` and the usual directory/workspace target options.
+`crafleet settings show` prints each limit and [where its value came from](#precedence).
+For defaults, units and environment variable names, run `crafleet settings list` or search the [catalog](#catalog).
+Both commands accept `--json`. In a workspace, `crafleet -r settings show` lists the effective values for each project.
+
+## Precedence
 
 ```sh
 crafleet settings show --json
 crafleet --set files.maxManagedTextBytes=8388608 files list
-crafleet backup create --set backup.maxFiles=-1
 crafleet settings show --set backup.maxFiles=1000 --set backup.maxFiles=-1
 ```
 
-The priority is **CLI > environment > project > workspace > defaults**, separately for each key. Repeat `--set key=integer` anywhere before or after the command; the last occurrence of the same key wins. Environment variable names use `CRAFLEET_SETTINGS_` followed by the uppercase snake-case key: `backup.maxFiles` becomes `CRAFLEET_SETTINGS_BACKUP_MAX_FILES`.
+For each key, the highest source on this list takes precedence.
 
-Both `crafleet.yaml` and `crafleet-workspace.yaml` accept an optional mapping:
+1. A command-line override (`--set key=integer`) before or after the command. The last override for a key wins.
+2. An environment variable beginning with `CRAFLEET_SETTINGS_` and ending with the key in uppercase snake case, such as `CRAFLEET_SETTINGS_BACKUP_MAX_FILES`.
+3. The project's `crafleet.yaml`.
+4. The workspace's `crafleet-workspace.yaml`.
+5. The built-in default.
+
+In the examples above, `files list` allows up to 8 MiB per managed text file for that invocation.
+The last command prints `backup.maxFiles = -1 count [cli]` because the second override wins.
+
+To keep these values across commands, add a `settings` mapping to either YAML file.
 
 ```yaml
 settings:
@@ -26,28 +38,50 @@ settings:
         escapeTimeoutMs: 10
 ```
 
-All values are integers. **`-1` means unlimited**, only for keys marked below. `unlimited` is not accepted. Zero never means unlimited; it is accepted only when the finite range starts at zero (for example, no retries). Polling/delay intervals and chunk/page sizes must remain positive and finite. Millisecond values cannot exceed 2147483647, so Node timers cannot overflow. Invalid values and unknown keys fail before the operation starts.
+Here, `backup.maxFiles: -1` [removes the file count limit](#unlimited-values).
 
-Each project operation uses its own immutable settings. Workspace discovery, shared locks and group journals use the workspace settings; individual members use their own project settings. The workspace declaration itself is read with defaults, environment and CLI settings; project declarations additionally use the enclosing workspace. A file cannot increase the limit used to read itself. Raise that limit in a higher layer. Writing declarations uses the same enclosing limits.
+## Unlimited values
 
-Settings are resolved on the next command or process start. The runner saves the settings used at startup and forwards the required settings to the Java console addon. Restart the runner to apply changes to a running server. Older runners/addons keep their original limits: update them and restart before relying on raised limits. Cancellation, disconnects and process shutdown remain effective with an unlimited timeout. Operating-system resource limits and upstream API/library limits still apply; unlimited does not guarantee unlimited memory or storage.
+Use the integer `-1` to disable a limit where the catalog says **Supports -1**.
+A zero has its literal meaning, such as zero retries, and works only where the finite range starts at zero.
+Polling intervals, delays, chunk sizes and page sizes must be positive and finite.
+The largest finite timeout is 2,147,483,647 milliseconds.
+Unknown keys and invalid values, including the word `unlimited`, stop the command before it begins work.
 
-Lowering a limit can make existing state, journals or backups unreadable. Crafleet retains these files: increase the indicated setting and retry recovery. Do not delete recovery records to bypass a size error. `stop` and `status` retain their recovery path when declaration YAML is broken.
+You can still cancel an operation with no timeout. Disconnects and shutdowns still take effect.
+The operating system, provider and client libraries can impose their own limits.
 
-Resolved declarations are cached for the current command, including concurrent reads and shared workspace settings. A new command gets a fresh cache. Processing loops reuse their limits from the current immutable project or workspace snapshot.
+## When changes apply
+
+Each command reads its settings once. A new command picks up edits even while an earlier command is still running.
+Workspace discovery, shared locks and group journals use workspace settings. Operations on individual members use each project's settings.
+
+The runner keeps the settings it read at startup and passes the relevant limits to the Java console addon.
+If `settings show` lists a new limit but the running server still uses the old one, restart the runner.
+Update older runners and addons before restarting so both understand the new limits.
+
+Over SSH, `console.escapeTimeoutMs` defaults to 100 ms when either `SSH_CONNECTION` or `SSH_TTY` is nonempty. Otherwise it defaults to 10 ms.
 
 ## File size limits
 
-Choose the limit by what the file stores, not just its format. Each limit applies to one file:
+Each limit applies to one file. For example, a plugin's YAML and the `crafleet.yaml` that selects it have separate limits.
 
 | Setting | Default | Files covered |
 | --- | --- | --- |
-| `files.maxDeclarationBytes` | 2 MiB | Crafleet declarations: `crafleet.yaml`, `crafleet-workspace.yaml`, and `crafleet-lock.yaml` |
-| `files.maxManagedTextBytes` | 4 MiB | Managed server configuration: YAML, JSON, TOML, properties, and plain-text files |
-| `files.maxTrackingStateBytes` | 32 MiB | Observed file contents and merge baselines: `.crafleet/files-state.json`, legacy `.crafleet/config-state.json`, and `.crafleet/file-defaults.json` |
+| `files.maxDeclarationBytes` | 2 MiB | `crafleet.yaml`, `crafleet-workspace.yaml` and `crafleet-lock.yaml` |
+| `files.maxManagedTextBytes` | 4 MiB | Managed YAML, JSON, TOML, properties and plain-text files |
+| `files.maxTrackingStateBytes` | 32 MiB | `.crafleet/files-state.json`, legacy `.crafleet/config-state.json` and `.crafleet/file-defaults.json` |
 | `state.maxInstallationBytes` | 128 MiB | Active and pending installations in `.crafleet/state.json` |
 
-For example, a large managed server YAML file uses `files.maxManagedTextBytes`. The Crafleet declaration that selects that file uses `files.maxDeclarationBytes`. Tracking many managed files can also require a larger `files.maxTrackingStateBytes` because their saved contents share a tracking file.
+Many small managed files can fill a single tracking file because it stores their contents for later comparisons.
+In that case, raise `files.maxTrackingStateBytes`.
+
+If `YAML_SIZE` names `crafleet.yaml`, raise `files.maxDeclarationBytes` in the workspace, the environment or with `--set`.
+For `crafleet-workspace.yaml`, use the environment or `--set`.
+Crafleet has to read a declaration before it can use the settings inside it. The same limits apply when writing declarations.
+
+Lowering a limit can make existing state, journals or backups unreadable. Keep these files intact, raise the indicated limit and retry recovery.
+Even with broken declaration YAML, you can run `crafleet status` and `crafleet stop` from the project directory.
 
 ## Deprecated compatibility inputs
 
@@ -57,21 +91,26 @@ For example, a large managed server YAML file uses `files.maxManagedTextBytes`. 
 | `java.stopTimeout` | `settings.runtime.stopTimeoutMs` | seconds × 1000 |
 | `PI_TUI_ESC_TIMEOUT` | `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_MS` or `settings.console.escapeTimeoutMs` | milliseconds |
 
-These inputs remain accepted during the compatibility period. Old YAML belongs to the project layer; the old environment variable belongs to the environment layer. New inputs win within the same layer. Every old key read produces one warning on stderr per command, even when overridden. The warning never includes its input value and does not affect JSON stdout.
+The old YAML keys still count as project settings and `PI_TUI_ESC_TIMEOUT` as an environment variable.
+A replacement takes precedence over the old key at the same level.
+Each deprecated key produces one warning per command even if another value overrides it.
+Warnings go to stderr and omit the input value, leaving JSON stdout intact.
 
-No removal release has been scheduled. The separate legacy configuration removal in 0.6.0 does not apply to these aliases. Files are not automatically rewritten. See [DEPRECATION.md](../DEPRECATION.md).
-
-The SSH-specific default for `console.escapeTimeoutMs` is 100 ms when `SSH_CONNECTION` or `SSH_TTY` is present, preserving existing terminal behavior; its ordinary default is 10 ms.
+These aliases have no scheduled removal date. The 0.6.0 removal covers separate legacy configuration features.
+Crafleet leaves existing files unchanged. See the [migration examples](../DEPRECATION.md#runtime-settings-compatibility-inputs) to update them.
 
 ## Scope of the limits
 
-The source audit covers production modules under `packages/core/src`, `packages/adapters/src`, `packages/cli/src`, and the Java console bridge. Exported legacy `MAX_*` and supervision constants refer to catalog defaults; operations use the resolved values. The three addon-only keys `addon.maxCompletionResponseBytes`, `addon.connectTimeoutMs`, and `addon.reconnectDelayMs` are transported to Java rather than consumed as Node limits.
+Some limits take effect outside the CLI.
 
-Remaining numeric constants describe formats or algorithms: UUID/hash lengths and truncated internal identifiers; archive headers and conservative disk-space estimates; character/ANSI codes and terminal layout geometry; network ports and VarInt widths; SQL identifier/OID formats; supported Java/server versions and verified release assets; two-phase stale-owner recovery and process identity rechecks. The libpq connection timeout is expressed in seconds by the external library. API page sizes stay within provider ceilings while configurable page counts control total lookup work. Java's inline defaults are compatibility fallbacks for an older runner that does not send settings. Development, test and release script deadlines are outside this runtime catalog.
+- The Java addon enforces `addon.maxCompletionResponseBytes`, `addon.connectTimeoutMs` and `addon.reconnectDelayMs`. With an older runner that sends no settings, the addon uses its own defaults.
+- Crafleet rounds finite `database.postgresConnectTimeoutMs` values up to whole seconds for PostgreSQL's libpq.
+- By default, a search for the latest compatible Hangar release checks one page of up to 25 releases. Increase `artifacts.hangarMaxVersionPages` to search further.
 
 ## Catalog
 
 This table and the JSON Schemas are generated from `packages/core/src/domain/settings.ts` during the build. Runtime validation and `settings list` use the same catalog.
+For older timeout names, see [deprecated inputs and their replacements](#deprecated-compatibility-inputs).
 
 <!-- catalog:start -->
 

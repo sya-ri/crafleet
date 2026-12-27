@@ -2,7 +2,10 @@
 
 ## Target and inspect
 
-Use explicit `-C <project>`, `--filter`, or `-r`. Workspace-root read commands can list all members, but JSON/CI/noninteractive mutations never select a project implicitly. Complete recovery groups are required for grouped lifecycle and backup operations. `-C <project> stop` works even with a broken declaration.
+Select projects with `-C <project>`, `--filter` or `-r`.
+Workspace reads can list all members. Mutations in JSON, CI and noninteractive modes require an explicit selection.
+For grouped lifecycle and backup operations, select the complete recovery group.
+Even with a broken declaration, `crafleet -C <project> stop` can stop the server.
 
 ```sh
 crafleet validate --json
@@ -11,7 +14,13 @@ crafleet doctor --json
 crafleet deploy plan --json
 ```
 
-Check both JSON `ok` and exit code; partial failures retain successful per-project results. Finite commands return one document. Followed logs, `run`, `supervise`, and JSON console use NDJSON with a final result event on normal completion. Use `--help --json` for arguments, target cardinality, and input alternatives. Human tables and completion output are not authoritative machine inventories.
+Check both the JSON `ok` field and the exit code.
+After a partial failure, keep the per-project results for successful operations.
+
+Finite commands return one document.
+Followed logs, `run`, `supervise` and the JSON console stream NDJSON with a final result event on normal completion.
+Check `--help --json` for arguments, target counts and input alternatives.
+Use structured results for inventories because display tables and completion suggestions can omit entries.
 
 ## Initialize or import
 
@@ -27,6 +36,10 @@ Resolve [EULA consent](safety-and-recovery.md#consent) before Paper initializati
 
 ## Prepare artifacts
 
+Before applying pending changes, read [deployment and downtime](safety-and-recovery.md#deployment-and-downtime).
+Compare the launch ID from `status --json` with the active installation in `deploy plan`.
+They can differ after settings changed on disk while Java was running.
+
 | Command | Effect |
 | --- | --- |
 | `plugins`, `server` | Local declared/locked/pending/active inventory; `--latest` adds provider status. |
@@ -41,11 +54,28 @@ Use explicit sources for automation. Source-free `plugins add` opens an online, 
 
 ## Runtime and supervision
 
-`start` launches; `restart` gracefully stops then launches; both can apply pending. `--active` keeps the deployed installation. `run` follows logs and Ctrl-C requests a stop. `console` and `logs --follow` detach without stopping; console PageUp/mouse loads history and End returns live. `command <text>` sends one command.
+`start` launches the server. `restart` stops it gracefully first.
+Both can apply pending changes. With `--active`, they use the deployed installation.
 
-Run `supervise` for one project after an explicit start. It restarts active artifacts offline after 10 seconds, at most five starts in five minutes. Failed readiness, exhausted budget, unknown processes, unsafe locks, and journals block automatic progress. An explicit successful start/restart re-arms it. Missing intent never implicitly starts a project.
+| Command | Effect |
+| --- | --- |
+| `run` | Follow logs. Ctrl-C requests a stop. |
+| `console` | PageUp or the mouse wheel loads history. End returns to live output. Ctrl-C detaches and leaves the server running. |
+| `logs --follow` | Ctrl-C stops following logs and leaves the server running. |
+| `command <text>` | Send one command. |
 
-`stop` and cancelling `run` persist stopped intent. SIGINT/SIGTERM to the supervisor stops Java while preserving intent. Services invoke `supervise` directly; unconditional `start` overrides intentional stops. Every operator needs at least 0.2.0, and supervisors must understand any newer declaration fields before those are added.
+For a recovery group with several projects, start all members together and follow one member's logs.
+`run` requires both a single project and a complete group.
+
+Use `supervise` for one project after a successful explicit start.
+It restarts active artifacts offline. The default delay is ten seconds with at most five automatic starts in five minutes.
+Readiness failures, exhausted restart limits, unknown processes, unsafe locks and interrupted operations block automatic starts.
+A successful explicit start or restart enables them again. Without recorded intent, the supervisor stays idle.
+
+`stop` and cancelling `run` record that the server should stay stopped.
+SIGINT or SIGTERM to the supervisor stops Java while preserving intent.
+Services should invoke `supervise` directly because an unconditional `start` overrides intentional stops.
+Every operator needs at least 0.2.0. Upgrade supervisors before introducing newer declaration fields.
 
 ## Capture files
 
@@ -58,9 +88,31 @@ crafleet files diff
 crafleet install
 ```
 
-No paths captures all managed files and can exceed a narrow request. Exact runtime-relative paths capture and track selected files. Inspect conflicts before `files resolve <path> --use base|runtime`. Deployment rechecks runtime and refuses unreviewed changes.
+A bare `files capture` saves every managed file.
+For a request about one file, pass its exact runtime-relative path to capture and track it.
+Inspect conflicts before `files resolve <path> --use base|runtime`.
+Deployment rechecks runtime and refuses unreviewed changes.
 
-While running, tracking, capture, resolution and migration accept `--force`; unsaved in-memory data and cross-file consistency cannot be guaranteed. Capturing and resolving still refuse detected concurrent edits and never write runtime. Untracking and previews need no force flag. Starting/stopping/unknown state and recovery checks remain blocking for mutations. These rules also apply to legacy `config` tracking/capture/resolution. Explain live-operation warnings before changes and report unconfirmed activation after live settings deployment; no automatic reload is sent.
+For a new text file containing a registered secret, verify the intended location locally before the first capture.
+An exact-path capture with no template can fail with `SECRET_LOCATION` (exit 3). Preview discovery for just that file and review the path before saving.
+
+```sh
+crafleet files capture --initial --include plugins/Chat/config.yml --dry-run
+crafleet files capture --initial --include plugins/Chat/config.yml
+```
+
+Check for `${secret:DATABASE_PASSWORD}` in the saved copy without printing credential values.
+If a secret moves in an already tracked file, stop and investigate the change. Do not treat it as a first capture.
+
+While the server runs, tracking, capture, conflict resolution and migration require `--force`.
+Explain that live reads can miss unsaved data or see inconsistent files before making a change.
+Capture and resolution refuse detected concurrent edits and leave runtime untouched.
+Untracking and previews need no force flag.
+Starting, stopping, unknown ownership and recovery checks still block mutations.
+These rules also cover legacy `config` tracking, capture and resolution.
+
+After a live settings deployment report that activation is unconfirmed.
+Crafleet sends no automatic reload.
 
 ## Back up and restore
 
@@ -68,32 +120,54 @@ Backup setup is optional for `start`, `run`, `restart`, and `deploy apply`. With
 
 Register an absolute repository outside runtime/staging with an existing parent. `backup setup <id> --path <path> --password-env <name> --init` creates a new repository; omit `--init` for an existing one. `--password-file` is an alternative.
 
+For a group, run `backup setup` separately on each project with the same alias, path and password reference. Initialize new storage only once. Then select all members for checks and snapshot operations.
+Recheck `backup plan` after setup. A missing `backup` block can become `files: []`, and plans before group registration can cover just one member.
+
 Use `backup check --repository-only` for a lightweight access and repository ID check. Use `backup plan`, `create`, `list --latest <count>`, `show <id>`, and `check --read-data` as needed. Cold backup resumes only previously running servers with the same active installation; `--leave-stopped` prevents resume.
 
 Choose one exact 8–64-character lowercase hexadecimal snapshot ID from `backup list --json` and inspect it. Resolve ambiguous dates or rollback criteria with the user or an explicit policy before applying.
 
 ```sh
-crafleet backup restore <snapshot-id> --to /restore/survival
+crafleet backup restore SNAPSHOT_ID --to /restore/survival
 crafleet backup apply /restore/survival --dry-run
 crafleet backup apply /restore/survival
 ```
 
-`restore` extracts to an empty separate directory. `apply` takes that directory, verifies targets, stops the group, makes a pre-restore snapshot, restores data and the snapshot's active installation, clears pending, and leaves Java stopped. Desired YAML/lock remain unchanged. Select external roots with `--map root-id=absolute-path` and databases with `--database id`.
+`restore` extracts to a separate empty directory.
+Before applying it, select additional data roots containing files with `--map root-id=absolute-path` and databases with `--database id`.
+Crafleet maps each member's `runtimeRootId` automatically, even for an external root. Leave those IDs out of `--map`.
+
+`apply` verifies the targets, stops the group and takes a pre-restore snapshot.
+It restores the data and active installation, clears pending changes and leaves Java stopped.
+The desired YAML and lock stay unchanged.
 
 After inspecting restored state, `start --active` starts the restored installation. A later `install` can prepare the current desired declaration again. Check status, artifacts, relevant logs/files, and the application's actual health signal. See [recovery constraints](safety-and-recovery.md).
 
 ## Maintenance
 
-`backup prune` and `cache prune` preview; `--apply` deletes. `recover --dry-run` previews journal recovery; run `recover` within the authorized scope. `--unlock` is for ended operation owners, not process termination. File migration has its own resume/rollback command.
+For `RECOVERY_REQUIRED` or `BUSY`, identify the [interrupted operation](safety-and-recovery.md#interrupted-operations) before choosing a recovery command.
+
+`backup prune` and `cache prune` preview; `--apply` deletes. `recover --dry-run` previews journal recovery; run `recover` within the authorized scope. `--unlock` cleans up stale locks before continuing with recovery. It never stops Java. File migration has its own resume/rollback command.
 
 `completion <shell>` generates a script. `completion install [shell]` previews persistent setup and asks for confirmation; explicit noninteractive installation requires `--yes`. It preserves custom settings. `doctor --json`, `--dry-run`, `--yes`, CI, and non-TTY runs do not install completion. A passing check describes persistent setup, not the current shell's loaded state.
 
 ## JSON console
 
-`console --json` accepts bounded UTF-8 NDJSON requests such as `{"id":"1","command":"list"}` for one running project. Inspect `connected` for input limits. IDs are echoed without deduplication. Command `ok` acknowledges a stdin write with `execution: "unconfirmed"`, not game-level success; logs cannot be attributed to requests.
+`console --json` accepts bounded UTF-8 NDJSON requests for one running project.
+For example, `{"id":"1","command":"list"}` sends `list`.
+Check the `connected` event for input limits.
+The runner echoes IDs and can process the same ID more than once.
 
-EOF processes accepted input then detaches. Ctrl-C, pipe failure, or the original runner ending also detaches without stopping, reconnecting, or retrying. An unacknowledged command may have reached Java. `serverStopped: false` describes detachment, not current Java state. Full protocol: [automation contract](https://github.com/sya-ri/crafleet/blob/master/docs/automation.md#json-console-sessions).
+A command result of `ok` confirms a write to stdin.
+Execution remains `"unconfirmed"`, and log lines carry no request ID.
+If an acknowledgement is lost, Java may still have received the command.
+
+At EOF the CLI processes accepted input, then detaches.
+Ctrl-C, pipe failure or the original runner ending also detach the session.
+The CLI never stops the server, reconnects or retries on detachment.
+Check server status separately because `serverStopped: false` describes the detach operation.
+See the [JSON console protocol](https://github.com/sya-ri/crafleet/blob/master/docs/automation.md#json-console-sessions).
 
 ## Official console addon
 
-`crafleet addons` and `addons info console` inspect the local catalog and state. `addons add console`, `addons update console`, and `addons remove console` prepare changes for the next start/restart without restarting automatically. Unsupported servers are skipped. `console --ask-addon` overrides this server's saved invitation dismissal once; it cannot be combined with `--yes`. See [the addon guide](../../../addons/console/README.md).
+`crafleet addons` and `addons info console` inspect the local catalog and state. `addons add console`, `addons update console`, and `addons remove console` prepare changes for the next start/restart without restarting automatically. Unsupported servers are skipped. `console --ask-addon` overrides this server's saved invitation dismissal once; it cannot be combined with `--yes`. See [the addon guide](https://github.com/sya-ri/crafleet/blob/master/docs/console.md).

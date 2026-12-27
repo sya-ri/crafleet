@@ -26,17 +26,55 @@ file:../build/MyPlugin.jar
 file:../build/MyPlugin-*.jar
 ```
 
-Omitted provider versions select the latest eligible release; the lock records exact artifacts. Local globs need exactly one match; `plugins update` imports changed local bytes. Provider versions are opaque, not SemVer ranges.
+Omit the provider version to select the latest eligible release.
+Treat provider versions as opaque labels. The lock records the exact artifact.
+A local glob must match exactly one file. Run `plugins update` to import changed bytes from a local build.
 
-Plugin map keys come from descriptors: `name` in Bukkit/Paper YAML or `id` in Velocity JSON. Use `plugins inspect` or `plugins add` to discover them. Identity changes, incompatibility, and missing required dependencies are rejected without executing JAR code.
+Plugin map keys come from `name` in Bukkit or Paper YAML and `id` in Velocity JSON.
+Use `plugins inspect` or `plugins add` to discover them.
+Crafleet rejects changed identities, incompatibilities and missing required dependencies without executing JAR code.
 
-Structured sources use `provider` plus: Modrinth/Hangar `project`; SpigotMC `resource`; GitHub `owner`, `repo`, `asset`; file `path`. External providers also accept `version`.
+Structured sources require `provider` and the fields below.
+External providers also accept `version`.
+
+| Provider | Source fields |
+| --- | --- |
+| Modrinth, Hangar | `project` |
+| SpigotMC | `resource` |
+| GitHub | `owner`, `repo`, `asset` |
+| Local file | `path` |
 
 ## Managed files
 
-Legacy migration requires upgrading every operator/supervisor. Stopping Java is recommended; `--force` permits migration while running. Preview and run `files migrate --from config`; it moves `config/`, converts `config.files` to `files.patterns`, and preserves bytes, references, observations, and installation identities. It does not touch runtime or resolve new artifacts. Restart management tools as necessary after the layout change. Conflicting destinations/mixed declarations are refused. Resume interruption with the same command or add `--rollback`; keep journals intact. Legacy commands remain for unmigrated projects through 0.5.x, with removal scheduled in 0.6.0. Migration and old backup readers remain afterward.
+Check [secret handling](#secrets) before reading or capturing runtime data.
+Use the [capture procedure](operations.md#capture-files) to distinguish saving changes from deploying them.
 
-`files/` mirrors `runtime/` paths and supports text/binary content. Capture, track and resolve require stopped state or explicit `--force` while running, plus the lifecycle lock. Untrack can run live and retains runtime. Live reads miss unsaved data and cannot guarantee cross-file consistency; detected changes still abort capture/resolution. Do not infer that all plugin YAML is configuration or safe to commit.
+`files/` mirrors paths in `runtime/` and supports text and binary files.
+Review what each file contains before committing it. A plugin's YAML may store player data.
+
+### Migrating from config
+
+Upgrade all CLI installations and supervisors before migrating.
+Stop Java if possible. A running project requires `--force`.
+Preview `files migrate --from config` with `--dry-run`.
+Resolve mixed declarations and conflicts at the destination before proceeding.
+
+The migration moves `config/` to `files/` and converts `config.files` to `files.patterns`.
+It preserves file contents, secret references, observations and installation IDs.
+Runtime data and artifact resolutions stay unchanged.
+Restart management tools as needed.
+If interrupted, keep the journal and repeat the command to resume or add `--rollback` to reverse it.
+
+Unmigrated projects retain the legacy commands through 0.5.x.
+The scheduled removal in 0.6.0 leaves migration and old backup readers available.
+
+### Selecting files
+
+Capture, tracking and conflict resolution require the lifecycle lock.
+Stop the server or explicitly use `--force` while running.
+Live reads miss unsaved changes and may see files at different points in time.
+Capture and resolution abort if they detect concurrent changes.
+Untracking can run live and leaves runtime files in place.
 
 ```yaml
 files:
@@ -46,13 +84,42 @@ files:
         - "!**/draft/**"
 ```
 
-Omission keeps standard candidates; an explicit list replaces them; `[]` disables discovery. Rules support `*`, `**`, `?`, character classes, and ordered `!` exclusions with last-match precedence. They are case-sensitive, include hidden files, and use runtime-relative `/` paths. No parent traversal, absolute paths, regex, braces, extglobs, JARs, or symlink targets. Prefer narrow roots.
+Omit `patterns` for standard candidates, set a list to replace them or use `[]` to disable discovery.
+Patterns are case-sensitive and match hidden files.
+Use narrow runtime-relative paths with `/`, `*`, `**`, `?` and character classes.
+Prefix exclusions with `!`. The last matching rule wins.
+Parent traversal, absolute paths, regex, braces, extglobs, JARs and symlink targets are excluded.
 
-`list --candidates` is read-only and shows only new files. Ordinary diff/capture uses managed files. `--initial` adds discovery; `--include` limits managed and new paths; `--keep-missing` retains saved files absent from runtime. Explicit patterns still bound discovery; without them, includes may select beyond standard defaults. Excluding candidates does not untrack files.
+`files list --candidates` lists new files without changing anything.
+Ordinary diff and capture inspect managed files. Excluding a candidate leaves tracked files alone.
 
-Binary diffs compare hash and size; divergent changes need whole-file resolution. Binary objects remain private in `.crafleet/file-objects/`, outside JSON state. Format 3 embeds required active objects and baselines regardless of JAR policy; restore verifies and repopulates the store. Do not edit/delete objects. Text keeps semantic merging and the 4 MiB structured-text bound; modified TOML comments are not preserved. Binary data is not redacted.
+- `--initial` adds discovery to capture.
+- `--include` limits both managed and new paths. Explicit patterns still bound discovery. Without them an include can reach beyond the default candidates.
+- `--keep-missing` retains saved files that are absent from runtime.
 
-`files.defaults` maps runtime-relative configuration destinations to project-relative example files, for example `plugins/MyPlugin/hosts.yml: files/plugins/MyPlugin/hosts.example.yml`. Commit the example and ignore only `files/plugins/MyPlugin/hosts.yml`. Install creates missing local files and updates unedited values using the previous example in `.crafleet/file-defaults.json`; local edits win, arrays are atomic, and existing files without history are retained on their first install. YAML, JSON, TOML, and properties are supported. Declared examples are not deployed or captured. `install --dry-run` writes nothing; install saves files and history in the recoverable installation transaction. Use the normal deploy/start/restart flow to apply pending changes.
+### Text and binary data
+
+Structured text supports semantic merging. The default `files.maxManagedTextBytes` limit is 4 MiB.
+Editing TOML can remove comments.
+Crafleet copies binary content without redaction.
+Compare both hashes and sizes and resolve divergent binary edits as whole files.
+
+Keep the private binary objects in `.crafleet/file-objects/` intact and outside JSON state.
+Format 3 snapshots embed required active objects and baselines regardless of the JAR policy.
+Restore verifies and repopulates the store.
+
+### Local defaults
+
+`files.defaults` maps a runtime-relative destination to a project-relative example.
+For `plugins/MyPlugin/hosts.yml: files/plugins/MyPlugin/hosts.example.yml`, commit the example and ignore only `files/plugins/MyPlugin/hosts.yml`.
+Examples support YAML, JSON, TOML and properties and stay out of deployment and capture.
+
+Install creates missing local files and keeps existing files that have no history.
+On subsequent installs it uses the previous example in `.crafleet/file-defaults.json` to update unedited values.
+Local edits win and arrays change as a unit.
+`install --dry-run` writes nothing.
+An actual install saves files and history in the same recoverable transaction.
+Deploy or restart to apply pending changes, or use `start` on a stopped server.
 
 ## Secrets
 
@@ -64,7 +131,21 @@ secrets:
         env: MINECRAFT_DB_PASSWORD
 ```
 
-Paper management-server secrets are generated and applied automatically before supported Paper startup, or adopted from existing runtime. Saved `management-server-secret` uses `${secret:crafleet.management-server}` and resolves from the owner-only `.crafleet/secrets/management-server.txt`; do not add a manual reference or rotate an existing value. Explicit references are preserved, and inspections/dry runs do not create the private file. Other saved secrets use `${secret:NAME}`. Capture tokenizes known values; deployment resolves them. Crafleet does not load `.env` files. Other unregistered known server secrets are rejected, but plugin-specific secrets need review. Runtime/restored files may contain plaintext.
+On supported Paper servers Crafleet generates and applies the management credential before startup or adopts the existing runtime value.
+The saved `management-server-secret` uses `${secret:crafleet.management-server}`.
+It resolves from the owner-only file `.crafleet/secrets/management-server.txt`.
+Leave existing values and explicit references intact. Never add a manual reference or rotate the credential as part of capture.
+Inspections and dry runs never create the private file.
+
+Capture replaces other registered values with `${secret:NAME}` and deployment resolves them.
+Crafleet does not load `.env` files.
+It rejects known unregistered server secrets, but plugin credentials need a manual review.
+Runtime and restored files can contain plaintext.
+
+For a new file with a registered credential, verify its location and [preview a narrowly filtered initial capture](operations.md#capture-files).
+An exact-path capture can return `SECRET_LOCATION` when no saved template exists.
+Verify that the saved text contains the expected reference, such as `${secret:DATABASE_PASSWORD}`, without logging the value.
+Investigate any change to the location in an existing template before proceeding.
 
 ## Backup selection
 
@@ -86,6 +167,14 @@ projects:
     - servers/*
 ```
 
-Each project retains its installation; the workspace shares the lock. `-r` selects all; repeated `--filter` selects names/relative paths. Zero matches is an error. Discovery stays in positive pattern scope, skips hidden/runtime/config/node_modules directories, rejects link bases/outside paths, and enforces 12-directory depth. Use `!servers/retired/**` for subtree exclusions; selected permission errors remain visible.
+Projects share a lock and keep separate installations.
+Use `-r` for all members or repeat `--filter` for names and relative paths.
+Zero matches is an error.
 
-Shared writers need the same `backup.group` and compatible database, repository, artifact, and retention settings. `start`, `restart`, `deploy apply`, `backup create`, and `backup apply` require the complete group; artifact preparation may target a subset.
+Discovery stays within positive patterns and skips hidden directories, `runtime`, `config` and `node_modules`.
+It rejects symlink bases and outside paths, limits traversal to twelve directories and reports permission errors in selected paths.
+To exclude a subtree, use a pattern such as `!servers/retired/**`.
+
+Projects that write to the same data need a common `backup.group` and compatible database, repository, artifact and retention settings.
+Select the whole group for `start`, `restart`, `deploy apply`, `backup create` and `backup apply`.
+Artifact preparation can target a subset.

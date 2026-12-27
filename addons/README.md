@@ -1,6 +1,10 @@
 # Official addon development
 
-All addon projects share the build, Java quality checks, runtime-test entry point, and `Addons` CI job. Addon implementations and platform API locks live in their own directories; see [console](console/README.md) for the completion protocol and supported server versions.
+Each addon has its own source, dependency lock and server tests.
+All addons use the same build commands and the `Addons` CI job.
+The [console addon](console/README.md) includes a [protocol description](console/implementation.md#development-and-protocol) and a [list of supported servers](../docs/console.md#support).
+
+To enable Tab completion on a running server project, follow the [installation guide](../docs/console.md#installation).
 
 ## Commands
 
@@ -14,9 +18,19 @@ node addons/build.mjs --offline --verify-reproducible
 node tests/support/test-addon-tooling.mjs
 ```
 
-`pnpm format`, `pnpm check:fix`, and `pnpm check` also include authored Java in every addon and the server fixture plugins. Java formatting uses [google-java-format](https://github.com/google/google-java-format) in AOSP mode (four spaces); [Checkstyle](https://checkstyle.org/) enforces braces, one statement per line, separate variable declarations, explicit imports, and basic correctness checks. `check:fix` formats Java and then reports remaining lint violations for manual fixes.
+`pnpm format`, `pnpm check:fix` and `pnpm check` also cover the Java sources in addons and server fixtures.
+[google-java-format](https://github.com/google/google-java-format) uses AOSP mode with four-space indentation.
+[Checkstyle](https://checkstyle.org/) enforces braces, one statement per line, separate variable declarations, explicit imports and basic correctness checks.
+After `pnpm check:fix`, fix any remaining lint violations by hand.
 
-The exact tool versions, official download URLs, sizes, and SHA-256 hashes are in `scripts/java-tools.lock.json`; lint rules are in `scripts/checkstyle.xml`. The first run downloads the tools into ignored `.tools/java/`. Every invocation verifies their bytes before execution. Use `node scripts/java-quality.mjs check --offline` or `format --offline` to require already cached tools. Tool selection follows `CRAFLEET_TEST_JAVA_HOME`, `JAVA_HOME`, then `mise where java`; the server's Java requirement is independent.
+The first run downloads the tools to `.tools/java/`.
+Every run verifies their sizes and SHA-256 hashes against [the tool lock](../scripts/java-tools.lock.json).
+The lock also records versions and download URLs.
+The lint rules live in [checkstyle.xml](../scripts/checkstyle.xml).
+
+To require cached tools, use `node scripts/java-quality.mjs check --offline` or `node scripts/java-quality.mjs format --offline`.
+The tools look for a JDK in `CRAFLEET_TEST_JAVA_HOME`, then `JAVA_HOME`, then `mise where java`.
+The server can use a different Java version.
 
 ## Project layout
 
@@ -31,9 +45,15 @@ Each direct child directory of `addons/` is a project with:
 
 Use the `dev.s7a.crafleet.<addon>` Java package namespace and matching source directories. Keep platform descriptors' entrypoint class names in sync with that namespace.
 
-`addons/build.mjs` discovers projects through `addons/projects.mjs`. It compiles each target using `--release`, packages only the project's classes/resources and license, and writes `crafleet-<addon>-<target>.jar`, `SHA256SUMS`, and `manifest.json` under `artifacts/<addon>/`. Compile-time dependencies are not shaded. The CLI embeds the relevant artifact hashes when it builds, so rebuild it after changing an addon. `--verify-reproducible` compares every project's JAR hashes with a second clean, offline build.
+[The builder](build.mjs) discovers projects through [projects.mjs](projects.mjs) and compiles each target with `--release`.
+Each JAR contains only the project's classes, resources and license.
+Compile-time dependencies stay outside it.
+Look for `crafleet-<addon>-<target>.jar`, `SHA256SUMS` and `manifest.json` in `artifacts/<addon>/`.
+With `--verify-reproducible`, the builder compares the JAR hashes with a second clean build using cached dependencies.
 
-Add a project by creating this layout; no console-specific build script or CI job is needed. Register its user-facing identity, compatibility, and release assets in the CLI catalog/release integration as part of adding the feature.
+Rebuild the CLI after an addon changes because the CLI embeds each artifact's hash.
+A new addon also needs an entry in the CLI catalog, compatibility rules and release assets.
+The shared builder and CI job pick it up from its directory.
 
 ## Runtime verification and CI
 
@@ -43,6 +63,13 @@ After building, set the Java homes required by the projects' runtime matrices (`
 pnpm test:addons
 ```
 
-`addons/test-servers.mjs` discovers the same projects and runs each project's tests, stopping on failure. Arguments such as `--prepare` are forwarded to each test script. Tests use disposable servers and report their verification evidence in `artifacts/<addon>/runtime-verification.json`; diagnostics use `.test-tmp/addon-*/addon-*.log`.
+[The test runner](test-servers.mjs) discovers the same projects, passes arguments such as `--prepare` to each test script and stops at the first failure.
+Each project defines its own server matrix and behavior checks.
+Results go to `artifacts/<addon>/runtime-verification.json` and logs to `.test-tmp/addon-*/addon-*.log`.
 
-The `Addons` CI job runs the shared Java check, tooling regression tests, deterministic build, and runtime-test entry points. Its result is required by `All supported environments`; the artifacts include every addon's verification evidence and diagnostics. Feature-specific assertions and server matrices remain with each addon. The tooling tests use temporary projects and the Java tools cached by `check:java`; they verify multiple-project discovery, bytecode targets, resource handling, and failure behavior without launching Minecraft.
+The `Addons` CI job checks Java, tests the tooling, builds each addon twice and runs the server tests.
+`All supported environments` requires this job to pass.
+Its artifacts include test results and diagnostics for every addon.
+
+To check the build tools without launching Minecraft, run `node tests/support/test-addon-tooling.mjs` after `pnpm check:java`.
+It uses temporary projects and the cached Java tools to check project discovery, bytecode targets, resources and failure handling.
