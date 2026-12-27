@@ -1,6 +1,8 @@
 # Contributing to Crafleet
 
-Use the [README](README.md) for server administration. This guide covers development; [testing](docs/development.md) and [releasing](docs/releasing.md) have task-specific procedures.
+For operating a server, use the [documentation index](docs/README.md).
+For a contribution, start with the setup below and choose the [checks for your change](docs/development.md#checks).
+Publishers should follow the [release procedure](docs/releasing.md).
 
 ## Get started
 
@@ -46,6 +48,11 @@ Write for the reader's next decision:
 - **Changelog and release notes:** concise history and release-specific upgrade guidance, respectively.
 - **Code comments:** explain why, caller obligations, or an invariant the code cannot express. Omit narration of obvious steps.
 
-Keep each detailed explanation in one canonical location. Edit root documents and rebuild their tracked package mirrors; do not edit generated copies independently. Preserve licenses, source attribution, lint directives, and comments used as fixture data.
+Keep each detailed explanation in one canonical location.
+Link new pages from the [documentation index](docs/README.md).
+Use the [offline exercise](docs/first-project.md) as a model for tutorials with observable results and the [deployment model](docs/deployments.md) for explanations of how the pieces fit together.
+
+Edit root documents and [rebuild their tracked package mirrors](docs/development.md#distribution-assets).
+Preserve licenses, source attribution, lint directives and comments used as fixture data.
 
 Add tests for behavior changes and reproductions for bug fixes. Documentation-only changes need link/example checks and affected packaging checks; broader CI remains required for merging.

@@ -2,6 +2,13 @@
 
 Crafleet supports PostgreSQL 17 and 18 within the same major version. Install the official `pg_dump`, `pg_restore`, and `psql` clients for that server major on the Crafleet host. `command`, `restoreCommand`, and `queryCommand` optionally select those executable paths. Crafleet does not install PostgreSQL, create roles, grant administrative privileges, or depend on Docker.
 
+## Before you begin
+
+- [Register the backup repository](backups.md#register-a-repository) and identify the [recovery group](operations.md#shared-recovery-groups).
+- Check the [database privileges](#database-privileges) for both backup and restore.
+- Ensure that every writer can be stopped before [backup and replacement](#backup-and-replacement).
+- For an existing restore journal, go directly to [interrupted recovery](#interrupted-recovery).
+
 ## Configuration
 
 ```yaml
@@ -26,7 +33,9 @@ backup:
               maintenanceDatabase: postgres
 ```
 
-Use existing `backup setup` to register the repository. The password fields are secret references, never literal passwords. Private temporary password files are removed after each client call. Ambient `PG*` configuration is cleared; credentials and raw client output are omitted from error messages. Outside loopback, configure `sslCa` with a regular CA certificate file; connections use `verify-full` TLS with hostname verification. Hostnames and IPv4/IPv6 addresses are accepted; connection strings and socket paths are not.
+The password fields are secret references, never literal passwords. Private temporary password files are removed after each client call. Ambient `PG*` configuration is cleared; credentials and raw client output are omitted from error messages. Outside loopback, configure `sslCa` with a regular CA certificate file; connections use `verify-full` TLS with hostname verification. Hostnames and IPv4/IPv6 addresses are accepted; connection strings and socket paths are not.
+
+### Database privileges
 
 Backup credentials need connection and read access to everything in the dump. The optional `restore` credentials need access to the maintenance database, `CREATEDB`, `CREATE` on the target tablespace (including `pg_default`), and permission to act as the target owner (`SET ROLE`), or superuser privileges. They must also be able to restore all object owners, grants, extensions, tablespaces, and database/role defaults. Missing capabilities fail before switching the original database; Crafleet never grants them automatically. Without `restore`, the backup credentials are used and `postgres` is the maintenance database. The target must already exist, permit connections, and differ from maintenance and template databases. Databases with security labels are rejected because their labels require a separate recovery strategy.
 
@@ -34,14 +43,24 @@ The target's owner, locale/encoding, tablespace, effective connection/create/tem
 
 ## Backup and replacement
 
+Shared writers must belong to the same `backup.group`, and all members must be selected. Stop unmanaged writers too. `backup create` stores a custom archive, reads every archive data block with `pg_restore`, and records its hash and source major beside the world and active installation.
+
 ```sh
 crafleet backup create
-crafleet backup restore <snapshot-id> --to /restore/game
-crafleet backup apply /restore/game --database application --dry-run
-crafleet backup apply /restore/game --database application
+crafleet backup list --latest 10
 ```
 
-Shared writers must belong to the same `backup.group`, and all members must be selected. Stop unmanaged writers too. `backup create` stores a custom archive, reads every archive data block with `pg_restore`, and records its hash and source major beside the world and active installation.
+To restore, choose the intended snapshot, extract it into a separate empty directory and preview the database and world replacement.
+
+```sh
+crafleet backup restore <snapshot-id> --to /restore/game
+crafleet backup apply /restore/game --database application --dry-run
+```
+
+After checking the preview, apply the same selection with `crafleet backup apply /restore/game --database application`.
+Keep unmanaged writers stopped throughout the operation.
+
+### Replacement sequence
 
 `backup apply` first verifies the extraction and exact active artifacts, stops the recovery unit, and takes a pre-restore snapshot. PostgreSQL restoration then proceeds as follows:
 
@@ -56,12 +75,8 @@ Extra tables from the current database are absent from the replacement because i
 
 ## Interrupted recovery
 
-```sh
-crafleet recover --dry-run
-crafleet recover
-```
-
-Keep all writers stopped. Do not remove journals or rename databases manually to clear an error. The journal tracks `planned`, `created`, `restoring`, `ready`, `blocked`, `switched`, and `complete`. Recovery checks database names, OIDs, properties, and archive identity before continuing. A lost acknowledgement after the rename is recognized from the recorded OIDs instead of restoring the database again. Repeating an interrupted archive restore is limited to the verified staging database.
+Keep all writers stopped.
+Run `crafleet recover --dry-run`, check the proposed stage and identities, then run `crafleet recover` to continue. Do not remove journals or rename databases manually to clear an error. The journal tracks `planned`, `created`, `restoring`, `ready`, `blocked`, `switched`, and `complete`. Recovery checks database names, OIDs, properties, and archive identity before continuing. A lost acknowledgement after the rename is recognized from the recorded OIDs instead of restoring the database again. Repeating an interrupted archive restore is limited to the verified staging database.
 
 If external sessions or prepared transactions remain, new connections stay blocked and recovery waits for the operator to resolve them. No session is killed by Crafleet. If a staging create committed before its identifying comment could be written, Crafleet refuses to reuse or delete that unrecorded database; inspect its identity before choosing a recovery strategy. Changed names, OIDs, grants, or mismatched extraction records also require investigation.
 

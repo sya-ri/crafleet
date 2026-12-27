@@ -2,7 +2,30 @@
 
 For installation, see the [README](../README.md). Commands below run from a project directory; use `-C <directory>` to select another project.
 
+[Import](#import-a-stopped-server) · [Update](#artifacts-and-deployment) · [Live settings](#running-settings-deployment) · [Start and stop](#runtime) · [Workspaces](#workspaces) · [Console](#console-history-and-completion) · [Recovery](recovery.md)
+
+## Import a stopped server
+
+Stop the original server and verify that no other process is writing to it.
+Use an unused destination and replace the example name, type and version with the values for your server.
+`--stopped` confirms the source is stopped. It does not stop it for you.
+
+```sh
+crafleet import ./old-server ./my-server --name survival --type paper --version 26.2 --stopped
+crafleet -C ./my-server validate
+crafleet -C ./my-server deploy plan
+```
+
+If the source JAR has a different name, supply `--server-jar` with its path relative to the source directory.
+Import copies the source and leaves the original intact.
+Keep it until you have checked the imported project.
+[Register secrets](files.md#secrets-and-formats) before capturing any additional configuration.
+
 ## Artifacts and deployment
+
+Use `crafleet deploy plan` to review what would change.
+See [how changes reach a server](deployments.md) if the locked version differs from the active one.
+The table omits the leading `crafleet` from each command.
 
 | Command | Effect |
 | --- | --- |
@@ -19,26 +42,50 @@ For installation, see the [README](../README.md). Commands below run from a proj
 
 ### Running settings deployment
 
-Use `crafleet deploy apply --force --dry-run` to inspect a settings-only deployment, then `crafleet deploy apply --force` to write it while running. An active installation must exist, JARs and launch settings must be unchanged, and every file write or deletion must be YAML, JSON, TOML, or properties. A pending installation containing unsupported changes is rejected in full; use `restart` for JAR, launch, or binary world/data changes. Starting, stopping, and unknown process states cannot be overridden.
+**This path skips the cold backup even with a configured repository.**
+Use it only when the server is running and you have reviewed the files that will change.
 
-The command writes files on disk; it does not confirm that Java has loaded them. Restart is the default advice for Paper; use a component's reload only when that component explicitly supports it. Crafleet never sends a common reload command. See [Paper commands](https://docs.papermc.io/paper/reference/commands/) and [Velocity commands](https://docs.papermc.io/velocity/built-in-commands/).
+1. Run `crafleet deploy plan`. Check that Java is running and identify the active and pending installations.
+2. Preview with `crafleet deploy apply --force --dry-run`. This checks that JARs and launch settings are unchanged. Review the paths under `Live settings`. Every write or deletion must be YAML, JSON, TOML or properties.
+3. If the whole change is eligible, run `crafleet deploy apply --force` to write it to disk.
+4. Run `crafleet deploy plan` again. It distinguishes the installation on disk from the runner's launch identity. Activation remains unconfirmed.
+
+An unsupported change blocks the entire deployment.
+Use a managed restart for JARs, launch settings or binary world data.
+Starting, stopping and unknown states cannot be overridden.
+
+Restart Paper to load the changes. Use a component-specific reload only when that component explicitly supports it. Crafleet never sends a common reload command. See [Paper commands](https://docs.papermc.io/paper/reference/commands/) and [Velocity commands](https://docs.papermc.io/velocity/built-in-commands/).
 
 The server may overwrite these files later. Text formats can contain plugin save data as well as settings, so review the pending changes before forcing them. Only files being changed are checked against runtime; unrelated world updates do not block the operation. Conflicts in selected files, changed saved inputs, unsafe paths, and interrupted operations still block deployment.
 
-Live deployment skips the full cold backup even when a repository is configured. It retains tokenized preimages of changed settings at `.crafleet/live-deploy/<operation-id>.json`. Keep these private files with the project. They contain settings only. A standalone live deployment that fails before committing tries to roll back its own writes. `LIVE_DEPLOY_ROLLED_BACK` means rollback succeeded and a new deployment can be prepared. Java and persisted runtime intent stay the same.
+Private copies of changed settings from before the write are retained with secret tokens in `.crafleet/live-deploy/<operation-id>.json`.
+Keep them with the project. They contain settings only.
+For a [recovery group](#shared-recovery-groups), if any member is running, every member must qualify for live deployment before any write.
 
-If a standalone live deployment is still interrupted, stop the server and run `recover` to roll back. If you have reviewed the runtime files and want to keep them, including any settings applied manually, use:
+### Recover a live settings deployment
+
+Check `crafleet recover --help` on the affected host before proceeding.
+The [development changelog](../CHANGELOG.md) describes automatic rollback and `--keep-runtime`. Neither is available in 0.5.9.
+
+A standalone live deployment that fails before committing tries to undo its own writes.
+`LIVE_DEPLOY_ROLLED_BACK` means rollback succeeded and a new deployment can be prepared.
+Java and persisted runtime intent stay the same.
+
+If the interruption remains, choose between two outcomes.
+
+- **Roll back.** Stop the server, review `crafleet recover --dry-run` and run `crafleet recover`.
+- **Keep the current files.** Review the runtime files, including any manual settings, and preview the following operation. Confirm only if you intend to discard the uncommitted pending installation.
 
 ```sh
 crafleet recover --keep-runtime --dry-run
 crafleet recover --keep-runtime --yes
 ```
 
-This can run with Java up. It archives the settings-only journal, discards its uncommitted pending installation, and leaves runtime files, saved files, and configuration observations as they are. Review `files diff` before preparing the next deployment. Apply any plugin-specific reload separately to activate manual edits.
+The keep-runtime operation can run with Java up. It archives the settings-only journal, discards its uncommitted pending installation, and leaves runtime files, saved files, and configuration observations as they are. Review `files diff` before preparing the next deployment. Apply any plugin-specific reload separately to activate manual edits.
 
-`deploy plan` distinguishes the deployed installation from the runner's launch identity and reports activation as unconfirmed after a live deployment. A manual reload cannot be verified by Crafleet. Complete recovery groups use the same settings-only path for every member when any member is running; all members are checked before writing. An interrupted live group is rolled back after shutdown unless the complete group had committed.
-
-A workspace-wide `plugins check` reports each available download once and lists the projects that need it. Releases that resolve to different artifacts stay separate. Use `plugins check --by-project` to see each project's locked and latest versions, or `--filter <project>` to check one project. JSON results include each project's checks.
+The keep-runtime option applies only to standalone deployments.
+An interrupted live group is rolled back after shutdown unless the complete group had committed.
+For other interruptions, use the [recovery guide](recovery.md).
 
 ### Plugin sources
 
@@ -97,11 +144,24 @@ projects:
     - servers/*
 ```
 
-Each project retains its own declaration and installation; the workspace shares a lock. `workspace list` shows members. Workspace-root read commands show all members, while mutations and single-project commands offer an interactive selection. In scripts, explicitly use `-r`, `--filter <name-or-path-pattern>`, or `-C <project>`. `--yes` does not select targets; zero matches is an error. `console`, `logs`, and `supervise` require one project.
+Each project retains its own declaration and installation; the workspace shares a lock. `workspace list` shows members. Workspace-root read commands show all members, while mutations and single-project commands offer an interactive selection. In scripts, explicitly use `-r`, `--filter <name-or-path-pattern>`, or `-C <project>`. `--yes` does not select targets; zero matches is an error. `run`, `console`, `logs` and `supervise` require one project.
 
 Discovery stays within the workspace patterns and excludes hidden and runtime/config/node_modules directories. Use `!servers/retired/**` to exclude a subtree.
 
-Servers sharing a database need the same `backup.group` and compatible database, repository, artifact, and retention settings. Select every group member for `start`, `restart`, `deploy apply`, `backup create`, and `backup apply`. For startup and deployment, omit `backup.repository` on every member to skip automatic backups, or configure the same alias on every member. Mixed configured/unconfigured members and differing aliases are rejected. Artifact preparation may target a subset. See [backups](backups.md) for recovery.
+A workspace-wide `plugins check` reports each available download once and lists the projects that need it. Releases that resolve to different artifacts stay separate. Use `plugins check --by-project` to see each project's locked and latest versions, or `--filter <project>` to check one project. JSON results include each project's checks.
+
+### Shared recovery groups
+
+Servers sharing a database need the same `backup.group` and compatible database, repository, artifact and retention settings.
+Select the entire group for `start`, `restart`, `deploy apply`, `backup create`, `backup apply` and [`recover`](recovery.md#preview-ordinary-recovery).
+Artifact preparation may target a subset.
+
+`run` requires both a single project and a complete group.
+For a group with multiple members, use `start` for the whole group, then `logs --follow` for one member at a time.
+
+For startup and deployment, omit `backup.repository` on every member to skip automatic backups, or configure the same alias on every member.
+Crafleet rejects mixed configured and unconfigured members or differing aliases.
+See [backups](backups.md) for snapshot procedures.
 
 ## Diagnostics and completion
 
@@ -127,7 +187,8 @@ Up/Down recalls saved commands for the current server and restores the draft whe
 
 ## Runtime limits
 
-The documented limits are defaults. Configure supported limits with `settings` in project/workspace YAML, `CRAFLEET_SETTINGS_*`, or repeatable `--set key=integer`. Use `settings list` for defaults and `settings show` for effective values and sources. Supported limits accept integer `-1`; polling intervals and buffer/page sizes remain positive. See the [settings reference](settings.md) for all keys, precedence, deprecated inputs and restart requirements.
+Use `crafleet settings show` to check the effective value and its source before changing a timeout.
+See the [settings reference](settings.md) for precedence, unlimited values and changes that require a runner restart.
 
 ## Command progress
 

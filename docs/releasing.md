@@ -2,10 +2,14 @@
 
 Release only the tarball verified by `release:prepare`; never publish `packages/cli` directly. Publishing requires explicit authorization.
 
+For publication failures, start with [interrupted publication](#interrupted-publication).
+For a new destination, check the [repository-owner setup](#repository-owner-setup) before tagging.
+
 ## Prepare a version
 
 1. Keep unreleased user-visible changes under `Unreleased` in `CHANGELOG.md`. Before release, create `## <version> - YYYY-MM-DD` and `docs/releases/v<version>.md` starting with `# Crafleet <version>`.
-2. Use the changelog for concise history and release notes for the release's overview, upgrade steps, and compatibility changes. Keep version-specific facts tied to that release.
+2. Link the version in the [changelog](../CHANGELOG.md) to its release notes. Keep the overview, upgrade steps and compatibility changes for that version in the notes.
+   Run `pnpm check:release-notes` to verify the package version, dated changelog heading, filename and title.
 3. Commit a clean, signed release on `master`, push it, and wait for the full required CI matrix.
 4. Run `pnpm release:prepare`, create the exact `v<version>` tag at that commit, then run `pnpm release:check`.
 

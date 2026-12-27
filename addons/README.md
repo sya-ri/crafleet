@@ -2,6 +2,9 @@
 
 All addon projects share the build, Java quality checks, runtime-test entry point, and `Addons` CI job. Addon implementations and platform API locks live in their own directories; see [console](console/README.md) for the completion protocol and supported server versions.
 
+To install an addon as a server operator, see [console installation](console/README.md#installation).
+To contribute one, check the [project layout](#project-layout) and [runtime verification requirements](#runtime-verification-and-ci).
+
 ## Commands
 
 Use the repository's pinned toolchain, including JDK 25.0.3:

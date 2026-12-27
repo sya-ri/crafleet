@@ -1,5 +1,10 @@
 # Deprecations
 
+| If you use… | Next step | Removal |
+| --- | --- | --- |
+| `config/`, `config.files` or `config` commands | [Migrate to managed files](#legacy-configuration-management) | Scheduled for 0.6.0 |
+| Older Java timeouts or `PI_TUI_ESC_TIMEOUT` | [Convert the settings](#runtime-settings-compatibility-inputs) | No scheduled release |
+
 ## Runtime settings compatibility inputs
 
 Deprecated on introduction of configurable runtime settings. These inputs remain accepted in the introduction release and throughout the compatibility period until a future removal release is announced.
@@ -23,7 +28,7 @@ settings:
         stopTimeoutMs: 120000
 ```
 
-Replace `PI_TUI_ESC_TIMEOUT=100` with `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_MS=100`. Use integer `-1` for supported unlimited limits. See the [settings reference](docs/settings.md) for precedence, supported limits and process restart requirements.
+Replace `PI_TUI_ESC_TIMEOUT=100` with `CRAFLEET_SETTINGS_CONSOLE_ESCAPE_TIMEOUT_MS=100`. Use integer `-1` for supported unlimited limits. See the [settings reference](https://github.com/sya-ri/crafleet/blob/master/docs/settings.md) for precedence, supported limits and process restart requirements.
 
 ## Legacy configuration management
 

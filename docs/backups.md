@@ -2,7 +2,9 @@
 
 Backups use encrypted restic repositories on a local disk or mounted NAS. Automatic restic setup supports Linux x64/arm64, macOS x64/arm64, and Windows x64. Other architectures can preview `backup plan`, but cannot perform restic-backed operations.
 
-## Register a repository
+[Set up storage](#register-a-repository) · [Choose what to save](#select-data-and-artifacts) · [Create a snapshot](#create-a-cold-backup) · [Restore](#restore-a-snapshot) · [Recover](#interrupted-operations) · [Prune](#pruning)
+
+## Decide when backups are required
 
 Backup setup is optional for `start`, `run`, `restart`, and `deploy apply`. If `backup.repository` is omitted, these operations skip automatic backups and do not prepare or download restic, even when `backup.files` or `backup.databases` is declared. `doctor` reports the repository check as `skip`. No extra flag or confirmation is needed.
 
@@ -10,22 +12,19 @@ A configured repository or backup failure still blocks the update: a failure bef
 
 The explicit [running settings deployment](operations.md#running-settings-deployment) path (`deploy apply --force` while running) skips the cold backup and keeps changed-setting preimages only. It does not create a world/database snapshot or stop Java. All ordinary stopped deployment and backup commands retain their existing backup checks.
 
+## Register a repository
+
 Choose an absolute path outside runtime and staging, with an existing parent. Set the password securely in the environment or use `--password-file` with a private file. The reference must remain available in later sessions.
 
 ```sh
 crafleet backup setup main --path /mnt/backups/survival --password-env CRAFLEET_BACKUP_PASSWORD --init
-crafleet backup plan
-crafleet backup create
-crafleet backup list --latest 10
 crafleet backup check --repository-only
-crafleet backup check --read-data
 ```
 
 Replace the path for your host, for example `C:\Backups\survival`. `--init` creates a repository in an empty or absent destination; omit it for an existing repository. Crafleet verifies the registered path, repository ID, and restic before shutdown. A missing mount does not trigger a replacement repository.
 
-Use `backup check --repository-only` to verify access, decryption and the registered repository ID before maintenance. It reads the repository configuration without loading snapshot history or checking data integrity. Use `backup list` for the complete history or `backup list --latest <count>` for the newest snapshots. Both commands read the history in small batches and keep only the listing fields in memory. JSON listings contain the ID, timestamp, tags, and hostname when available. Add `--include-paths` for the recorded source paths. Crafleet reads paths only for the selected snapshots and applies the command output limit to the accumulated paths. New snapshots record the verified staging directories as sources instead of storing a source path for every file. This keeps listing metadata small without changing the files in the snapshot. Existing snapshots retain their original metadata. A host running latency-sensitive workloads can run restic-backed maintenance commands in an OS resource group with dedicated memory limits.
-
-A cold backup stops the managed writers, saves data, and resumes only previously running servers with the same active installation. `--leave-stopped` prevents resume. A failure before shutdown leaves the server running; a failure after shutdown leaves it stopped.
+The repository-only check verifies access, decryption and the registered repository ID before maintenance.
+It reads the repository configuration without loading history or checking snapshot integrity.
 
 ## Select data and artifacts
 
@@ -56,29 +55,64 @@ Declare SQLite with `id`, `kind: sqlite`, and a project-relative `path` under `b
 
 All managed writers to shared data must belong to the selected [backup group](operations.md#workspaces), and unmanaged writers must already be stopped.
 
+## Create a cold backup
+
+Run `crafleet backup plan` and review the selected paths, databases and staging estimate.
+Make sure all writers are accounted for before the maintenance window.
+
+```sh
+crafleet backup create
+crafleet backup list --latest 10
+```
+
+Creation stops managed writers and resumes only previously running servers with the same active installation.
+Use `--leave-stopped` to prevent resume.
+A failure before shutdown leaves the server running. A failure after shutdown leaves it stopped.
+
+### Inspect snapshots
+
+Use `backup list` for the complete history or `backup list --latest <count>` for the newest snapshots.
+Both commands read history in small batches and keep only listing fields in memory.
+JSON listings include the ID, timestamp, tags and hostname when available.
+Add `--include-paths` to retrieve recorded source paths for the selected snapshots, subject to the command output limit.
+New snapshots record the verified staging directories as sources instead of one path per file.
+This reduces listing metadata without changing the snapshot contents or rewriting older metadata.
+
+Use `crafleet backup check --read-data` for a data check.
+On a latency-sensitive host, consider an OS resource group with dedicated memory limits for restic maintenance.
+
 ## Restore a snapshot
 
-Choose an exact ID from `backup list` and inspect it with `backup show <id>`. IDs contain 8–64 lowercase hexadecimal characters. Extract into a separate empty directory before applying:
+Choose an exact ID from `backup list` and inspect it with `backup show <id>`.
+IDs contain 8–64 lowercase hexadecimal characters.
+Extract into a separate empty directory, then preview the replacement.
 
 ```sh
 crafleet backup restore <snapshot-id> --to /restore/survival
 crafleet backup apply /restore/survival --dry-run
+```
+
+Check the recovery group, target paths and database IDs.
+Add `--map root-id=absolute-path` for external roots and `--database id` for databases to both the preview and the actual apply command.
+The example below assumes neither is required.
+
+**Applying a snapshot replaces operating data and clears pending changes.**
+Run it only after reviewing the preview.
+
+```sh
 crafleet backup apply /restore/survival
 ```
 
 Apply verifies the extraction and targets, stops the recovery group, takes a pre-restore snapshot, restores operating data and the recorded active installation, clears pending, and leaves Java stopped. Declarations and the shared lock remain unchanged. Inspect the result, then use `start --active` to start the restored installation; `install` may prepare the still-declared desired state again.
 
-External roots require `--map root-id=absolute-path`; databases require `--database id`. Missing or corrupt embedded artifacts fail verification; pending or newer bytes are never substituted. After Java has run, recover coupled files and databases from a snapshot rather than reverting only a JAR.
+Missing or corrupt embedded artifacts fail verification; pending or newer bytes are never substituted. After Java has run, recover coupled files and databases from a snapshot rather than reverting only a JAR.
 
 ## Interrupted operations
 
-```sh
-crafleet doctor --json
-crafleet recover --dry-run
-crafleet recover
-```
-
-Review the proposed recovery and process state. `recover --unlock` clears only locks whose recorded owners have exited; it does not kill Java. Keep journals and partially applied files intact.
+Start with the [read-only recovery checks](recovery.md#inspect-without-changing-files).
+Review the process state and proposed recovery for the entire group before running `crafleet recover`.
+If [a lock remains](recovery.md#when-a-lock-remains), preview both lock cleanup and recovery before proceeding.
+Keep journals and partially applied files intact.
 
 A failed MySQL/MariaDB restore requires manual database recovery from the pre-restore `backupId` in the journal; Crafleet does not replay it automatically. PostgreSQL resumes verified stages and retains the replaced database under a connection-disabled name. See its [interruption procedure](postgresql-backup.md#interrupted-recovery).
 
@@ -90,4 +124,6 @@ For interrupted file capture or migration, follow the [file recovery procedure](
 
 ## Runtime limits
 
-The documented limits are defaults. Configure supported limits with `settings` in project/workspace YAML, `CRAFLEET_SETTINGS_*`, or repeatable `--set key=integer`. Use `settings list` for defaults and `settings show` for effective values and sources. Supported limits accept integer `-1`; polling intervals and buffer/page sizes remain positive. See the [settings reference](settings.md) for all keys, precedence, deprecated inputs and restart requirements.
+Use `crafleet settings show` to check the active limits for a backup command.
+The [settings catalog](settings.md#catalog) lists the file, byte and timeout limits and which accept `-1`.
+If a limit blocks journal recovery, raise the indicated setting before retrying and leave the journal intact.

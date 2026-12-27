@@ -2,6 +2,12 @@
 
 Use explicit targets (`-C <project>`, `--filter`, or `-r`) and `--json`. Human tables, progress messages, and completion suggestions are not stable interfaces. JSON, CI, non-terminal, and `--yes` invocations never open a project picker; `--yes` does not choose a target.
 
+| Command | Stdout | Completion |
+| --- | --- | --- |
+| Finite commands, including ordinary `logs` and dry runs | One [JSON document](#results-and-exit-codes) | Check `ok` and the exit code. |
+| `logs --follow`, `run` and `supervise` with `--json` | One JSON record per line | Read through the terminal result or error. |
+| [`console --json`](#json-console-sessions) | Request acknowledgements and log records as NDJSON | A write acknowledgement cannot confirm game-level execution. |
+
 ## Results and exit codes
 
 Finite commands write one JSON document to stdout:
@@ -35,7 +41,7 @@ Success and error envelopes can also contain `warnings: [{code, message, target?
 
 `--yes` confirms an authorized operation; it does not bypass preflight checks. On Paper `init`, `start`, `run`, and `restart`, it can also record fresh Minecraft EULA acceptance. Supply it only after explicit consent. CI, JSON, and noninteractive runs cannot obtain fresh consent through a prompt. `--dry-run` never records consent, and neither `install` nor `deploy apply` accepts the EULA.
 
-`doctor --json`, `--dry-run`, and `--yes` remain read-only. Persistent completion setup is a separate explicit `completion install <shell> --yes` operation. `--offline` prevents network artifact retrieval; it does not supply missing cached artifacts or backup prerequisites.
+`doctor --json`, `doctor --dry-run` and `doctor --yes` remain read-only. Persistent completion setup is a separate explicit `completion install <shell> --yes` operation. `--offline` prevents network artifact retrieval; it does not supply missing cached artifacts or backup prerequisites.
 
 ## JSON console sessions
 
@@ -64,4 +70,5 @@ Slow stdout pauses input and log reads. EOF drains accepted input then detaches;
 
 ## Runtime limits
 
-The documented limits are defaults. Configure supported limits with `settings` in project/workspace YAML, `CRAFLEET_SETTINGS_*`, or repeatable `--set key=integer`. Use `settings list` for defaults and `settings show` for effective values and sources. Supported limits accept integer `-1`; polling intervals and buffer/page sizes remain positive. See the [settings reference](settings.md) for all keys, precedence, deprecated inputs and restart requirements.
+Use `crafleet settings show --json` to inspect effective values and their sources.
+See [settings precedence](settings.md#precedence) and the [catalog](settings.md#catalog) for supported overrides.

@@ -1,12 +1,18 @@
 # Crafleet
 
-Manage Paper and Velocity servers as reproducible projects: keep declarations and reviewed files in Git, prepare updates while the server runs, and apply them during a managed restart with optional backups.
+Manage Paper and Velocity servers from the command line.
+Keep server declarations and reviewed files in Git, prepare updates while players are online and deploy them during a managed restart.
+You can also take cold backups of worlds, plugins and databases.
+
+[Install](#install) · [Try an offline project](https://github.com/sya-ri/crafleet/blob/master/docs/first-project.md) · [Run Paper](#start-a-server) · [Operator guides](https://github.com/sya-ri/crafleet/blob/master/docs/README.md)
 
 ![Crafleet demo: setup, console history, and a plugin update applied on restart](https://raw.githubusercontent.com/sya-ri/crafleet/master/docs/assets/crafleet-demo.gif)
 
 ## Install
 
-Crafleet runs on the server host on Linux, Windows, and macOS. You need **Node.js 24, 25, or 26** and the Java version required by your server, available on `PATH` or through `java.command` in `crafleet.yaml`. Java installation, SSH access, and OS service setup are managed separately.
+Crafleet runs on the server host on Linux, Windows, and macOS. Install **Node.js 24, 25, or 26** for the CLI.
+To launch a server, make its required Java version available on `PATH` or through `java.command` in `crafleet.yaml`.
+Java installation, SSH access and OS service setup are managed separately.
 
 ```sh
 npm install --global crafleet
@@ -15,41 +21,69 @@ crafleet
 
 You can also use `npx crafleet` without a global installation.
 
-Run `crafleet` to browse commands by purpose, or use `<command> --help` for options and examples.
+Run `crafleet` to browse commands by purpose, or use `crafleet <command> --help` for options and examples.
+To try the CLI without Java or a server download, [capture a sample file in a disposable Velocity project](https://github.com/sya-ri/crafleet/blob/master/docs/first-project.md).
 
 ## Start a server
 
-Paper requires acceptance of the [Minecraft EULA](https://www.minecraft.net/eula). Interactive `init` asks for consent and remembers it for your OS user and Crafleet home. In automation, supply `--yes` only after explicitly accepting the EULA.
+Paper requires acceptance of the [Minecraft EULA](https://www.minecraft.net/eula).
+Interactive `init` asks for consent and remembers it for your OS user and Crafleet home.
+In automation, supply `--yes` only after explicitly accepting the EULA.
 
-For interactive setup, `crafleet init my-server` prompts for the server version and EULA consent. Then run `crafleet -C my-server install` and `crafleet -C my-server start`.
+Use a new directory for this example.
+To bring an existing server under management, [import a stopped copy](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md#import-a-stopped-server) instead.
+Run `crafleet init my-server` for interactive setup or specify the version as shown below.
 
 ```sh
 crafleet init my-server --name survival --type paper --version 26.2
 cd my-server
 crafleet install
 crafleet plugins add modrinth:luckperms
+crafleet deploy plan
 crafleet doctor
+```
+
+Check the pending installation and resolve any errors before starting Java.
+For an existing world, [configure backups](https://github.com/sya-ri/crafleet/blob/master/docs/backups.md) before applying updates.
+Omitting `backup.repository` skips automatic backups.
+
+```sh
 crafleet start
+crafleet status
 crafleet console
 ```
 
-In `console`, PageUp or the mouse wheel loads older logs; End returns to live output. Ctrl-C detaches and leaves the server running. Use `crafleet stop` to shut it down.
+Once `status` shows the server running, use PageUp or the mouse wheel in `console` to load older logs.
+End returns to live output.
+**Ctrl-C detaches from the console and leaves Java running.** Use `crafleet stop` to shut it down.
 
 See [console operations](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md#console-history-and-completion) for command history, completion, and [log display](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md#log-display).
 
-Backup setup is optional for startup and updates. Omit `backup.repository` to skip automatic backups, or [configure a repository](https://github.com/sya-ri/crafleet/blob/master/docs/backups.md) to require successful update backups. To bring in an existing server, stop it and use `crafleet import --help`; import copies the source into a new project.
-
 ## Prepare and apply updates
+
+When an update is available for the running project above, you can prepare it without stopping Java.
+Use the plugin name reported by `crafleet plugins` if you chose a different plugin.
+If the check reports that the plugin is current, skip the update and restart.
 
 ```sh
 crafleet plugins check LuckPerms
 crafleet plugins update LuckPerms
 crafleet deploy plan
+```
+
+If a new version is pending, review the plan and choose a maintenance window.
+A normal restart stops Java, takes a cold backup when configured and applies the prepared files before starting Java again.
+A configured backup failure blocks deployment.
+
+```sh
 crafleet restart
 crafleet plugins
 ```
 
-Updates prepare a **pending** installation. The **active** installation keeps running until restart verifies prerequisites, stops Java, takes a cold backup when configured, and applies the prepared files. `restart --active` restarts the current installation without applying pending changes. Use `server check` and `server update` for the server JAR.
+Compare the active version with the version you selected.
+Use `restart --active` to restart without applying pending changes.
+For the server JAR, use `server check` and `server update`.
+See [how deployments work](https://github.com/sya-ri/crafleet/blob/master/docs/deployments.md) for the difference between a lock, a pending installation and an active one.
 
 ## Project layout
 
@@ -61,16 +95,22 @@ Updates prepare a **pending** installation. The **active** installation keeps ru
 | `runtime/` | Live server files and deployed JARs. |
 | `.crafleet/` | Local state, pending installations, and recovery journals. |
 
-Keep declarations, the lock, and reviewed saved files in Git. Keep runtime data, local state, and secret values private. **Register secret references before capturing configuration**; binary data is not redacted. See [file management](docs/files.md) for capture and migration from legacy `config/` projects.
+Keep declarations, the lock and reviewed saved files in Git.
+Keep runtime data, local state and secret values private.
+**[Register secret references](docs/files.md#secrets-and-formats) before capturing configuration.** Binary data is not redacted.
 
 ## Guides
 
+Browse the [documentation index](https://github.com/sya-ri/crafleet/blob/master/docs/README.md) for setup, operations, recovery and development.
+The GitHub guides follow the development branch. Check your installed CLI's `--help` before using a feature marked **Unreleased**.
+
 | Task | Guide |
 | --- | --- |
-| Configure limits, timeouts or unlimited operation | [Runtime settings](docs/settings.md) |
+| Configure limits, timeouts or unlimited operation | [Runtime settings](https://github.com/sya-ri/crafleet/blob/master/docs/settings.md) |
 | Choose plugins, manage runtime, or group servers | [Server operations](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md) |
 | Capture files, resolve conflicts, or migrate `config/` | [Managed files and secrets](docs/files.md) |
 | Configure backups or recover data | [Backups and recovery](https://github.com/sya-ri/crafleet/blob/master/docs/backups.md) |
+| Diagnose an interrupted change | [Recovery procedures](https://github.com/sya-ri/crafleet/blob/master/docs/recovery.md) |
 | Back up PostgreSQL | [PostgreSQL configuration and recovery](https://github.com/sya-ri/crafleet/blob/master/docs/postgresql-backup.md) |
 | Script commands or use JSON console sessions | [Automation contract](https://github.com/sya-ri/crafleet/blob/master/docs/automation.md) |
 | Check upgrades and removed interfaces | [Changelog](https://github.com/sya-ri/crafleet/blob/master/CHANGELOG.md) · [Deprecations](DEPRECATION.md) |

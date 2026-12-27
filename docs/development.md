@@ -4,6 +4,10 @@ Use the pinned project toolchain from [CONTRIBUTING.md](../CONTRIBUTING.md). The
 
 ## Checks
 
+For a [documentation change](#distribution-assets), verify the affected examples, links and packaged files.
+For CLI output changes, also [compare the saved snapshots](#cli-output-snapshots).
+The [real-server](#real-servers), [database and shell](#database-and-shell-checks) and [addon](#addon-development) checks have separate prerequisites.
+
 | Command | Scope |
 | --- | --- |
 | `pnpm check`, `pnpm typecheck` | Formatting/lint/imports and TypeScript. |
@@ -17,7 +21,7 @@ Use the pinned project toolchain from [CONTRIBUTING.md](../CONTRIBUTING.md). The
 | `pnpm test:integration` | Filesystem and I/O integration tests. |
 | `pnpm test:coverage` | Unit/integration tests with coverage gates. |
 | `pnpm build`, `pnpm test:package` | Distribution build and isolated tarball installation. |
-| `pnpm verify` | All checks above except watch. |
+| `pnpm verify` | Addon build, lint and formatting checks, types, architecture, release notes, unit and integration coverage, distribution build and package test. |
 | `pnpm test:e2e` | Real Paper and Velocity; requires fixture setup and Paper consent. |
 | `pnpm test:completion` | Real shell completion against the built CLI. |
 
@@ -99,7 +103,28 @@ After `pnpm build`, `pnpm test:completion` checks installed shells. Select a sub
 
 ## Distribution assets
 
-Only `packages/cli` is published. Build bundles CLI/runner dependencies, generates schemas and notices, and copies the root README, deprecation guide, file guide, and demo. Tracked documentation mirrors support npm's repository-relative links; commit them after rebuilding. New README links outside those mirrors must use repository URLs.
+Only `packages/cli` is published. Its [third-party notices](../packages/cli/THIRD_PARTY_NOTICES.md) cover dependencies bundled into the CLI and runner.
+The [asset builder](../scripts/build-assets.mjs) copies the reader documents and demo after bundling the CLI and runner.
+
+| Edit | Build output | What to commit |
+| --- | --- | --- |
+| `README.md`, `DEPRECATION.md`, `docs/files.md` | Packaged [README](../packages/cli/README.md), [deprecations](../packages/cli/DEPRECATION.md) and [files guide](../packages/cli/docs/files.md) | Originals and rebuilt mirrors |
+| [Runtime settings](settings.md) and [catalog definitions](../packages/core/src/domain/settings.ts) | Generated catalog rows, JSON schemas and packaged settings page | Canonical sources and the refreshed table in `docs/settings.md` |
+| [Demo GIF](assets/crafleet-demo.gif) | Copy under `packages/cli/docs/assets/` | Source GIF |
+
+Use repository URLs for links from the mirrored documents to pages outside the tracked mirrors.
+For example, the package contains `docs/settings.md` after a build but the copy is ignored in Git, so link to the canonical GitHub page.
+Run these checks from the repository root.
+
+```sh
+pnpm build
+pnpm test:package
+git diff --check
+git status --short
+```
+
+Review the tracked copies before committing.
+Keep [the settings table](settings.md#catalog) between its generated markers intact when editing the surrounding text.
 
 `test:package` produces `artifacts/crafleet-<version>.tgz`, installs it in a fresh directory, and checks direct execution and npm-exec, required assets, and absence of private/runtime dependencies.
 

@@ -1,11 +1,16 @@
 # Runtime settings
 
-Operational limits for files, backups, downloads, the runner and the console can be configured per key. Defaults preserve the existing behavior. `crafleet settings list` lists the catalog and `crafleet settings show` lists effective values with their sources. Both accept `--json` and the usual directory/workspace target options.
+Look up a key in the [catalog](#catalog) or run `crafleet settings list` for the installed CLI.
+Use `crafleet settings show` to see each effective value and where it came from.
+Both commands accept `--json` and the usual directory and workspace targets.
+
+[Precedence](#precedence) · [Unlimited values](#unlimited-values) · [Restart requirements](#when-changes-apply) · [File sizes](#file-size-limits) · [Deprecated inputs](#deprecated-compatibility-inputs)
+
+## Precedence
 
 ```sh
 crafleet settings show --json
 crafleet --set files.maxManagedTextBytes=8388608 files list
-crafleet backup create --set backup.maxFiles=-1
 crafleet settings show --set backup.maxFiles=1000 --set backup.maxFiles=-1
 ```
 
@@ -26,11 +31,17 @@ settings:
         escapeTimeoutMs: 10
 ```
 
+## Unlimited values
+
 All values are integers. **`-1` means unlimited**, only for keys marked below. `unlimited` is not accepted. Zero never means unlimited; it is accepted only when the finite range starts at zero (for example, no retries). Polling/delay intervals and chunk/page sizes must remain positive and finite. Millisecond values cannot exceed 2147483647, so Node timers cannot overflow. Invalid values and unknown keys fail before the operation starts.
+
+## When changes apply
 
 Each project operation uses its own immutable settings. Workspace discovery, shared locks and group journals use the workspace settings; individual members use their own project settings. The workspace declaration itself is read with defaults, environment and CLI settings; project declarations additionally use the enclosing workspace. A file cannot increase the limit used to read itself. Raise that limit in a higher layer. Writing declarations uses the same enclosing limits.
 
 Settings are resolved on the next command or process start. The runner saves the settings used at startup and forwards the required settings to the Java console addon. Restart the runner to apply changes to a running server. Older runners/addons keep their original limits: update them and restart before relying on raised limits. Cancellation, disconnects and process shutdown remain effective with an unlimited timeout. Operating-system resource limits and upstream API/library limits still apply; unlimited does not guarantee unlimited memory or storage.
+
+The SSH-specific default for `console.escapeTimeoutMs` is 100 ms when `SSH_CONNECTION` or `SSH_TTY` is present, preserving existing terminal behavior; its ordinary default is 10 ms.
 
 Lowering a limit can make existing state, journals or backups unreadable. Crafleet retains these files: increase the indicated setting and retry recovery. Do not delete recovery records to bypass a size error. `stop` and `status` retain their recovery path when declaration YAML is broken.
 
@@ -59,9 +70,7 @@ For example, a large managed server YAML file uses `files.maxManagedTextBytes`. 
 
 These inputs remain accepted during the compatibility period. Old YAML belongs to the project layer; the old environment variable belongs to the environment layer. New inputs win within the same layer. Every old key read produces one warning on stderr per command, even when overridden. The warning never includes its input value and does not affect JSON stdout.
 
-No removal release has been scheduled. The separate legacy configuration removal in 0.6.0 does not apply to these aliases. Files are not automatically rewritten. See [DEPRECATION.md](../DEPRECATION.md).
-
-The SSH-specific default for `console.escapeTimeoutMs` is 100 ms when `SSH_CONNECTION` or `SSH_TTY` is present, preserving existing terminal behavior; its ordinary default is 10 ms.
+No removal release has been scheduled. The separate legacy configuration removal in 0.6.0 does not apply to these aliases. Files are not automatically rewritten. See the [migration examples](../DEPRECATION.md#runtime-settings-compatibility-inputs).
 
 ## Scope of the limits
 

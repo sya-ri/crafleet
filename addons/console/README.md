@@ -2,7 +2,12 @@
 
 The console addon provides server command and argument completion. Command history works in the CLI without an addon. Paper and Velocity implementations, their shared transport, build configuration, and runtime tests live in this directory. Build and quality-check tooling is shared across [all addons](../README.md).
 
+For shell commands such as `crafleet start`, use [shell completion](../../docs/operations.md#diagnostics-and-completion).
+For server commands inside `crafleet console`, check [platform support](#support), then choose an installation method.
+
 ## Installation
+
+### Accept the prompt on attachment
 
 Attaching `crafleet console` to a running, supported server offers:
 
@@ -18,6 +23,12 @@ The console addon takes effect after the next server restart.
 `Not now` is the default and saves nothing. The last choice saves dismissal in the current user's Crafleet home, keyed by the canonical project path (case-insensitive on Windows). It does not modify project YAML or affect other servers. `console --ask-addon` ignores that dismissal once. Esc/Ctrl-C cancels attachment. Installation prepares pending changes; it never restarts the server.
 
 Installed/pending addons, unsupported or locally unresolved server versions, CI, `--yes`, `--dry-run`, non-TTY input/output, and JSON mode never trigger automatic installation questions. `--ask-addon --yes` is an argument error. Preference-read failures suppress automatic questions; preference-save or installation failures are reported without disabling normal console input. Cancellation still aborts. There is no addon advertisement or repeated invitation inside the console.
+
+### Manage the addon explicitly
+
+Run `crafleet addons info console` to inspect compatibility.
+Preview installation with `crafleet addons add console --dry-run`, then add it and check `crafleet deploy plan`.
+After the next managed start or restart, check `crafleet addons` for the active version and try Tab in the [console](#console-editing-and-history).
 
 | Command                            | Behavior                                                                                                                          |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |

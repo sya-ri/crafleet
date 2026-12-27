@@ -1,5 +1,8 @@
 # Real server fixtures
 
+For the end-to-end test sequence and required consent, see [real-server checks](../../docs/development.md#real-servers).
+Use [run and inspect](#run-and-inspect) for a focused test and [updating locks](#updating-locks) when changing the fixture versions.
+
 The locks pin Paper/Velocity downloads and plugin APIs; the builder compiles six fixture JARs without launching servers or accepting the EULA.
 
 ```sh
