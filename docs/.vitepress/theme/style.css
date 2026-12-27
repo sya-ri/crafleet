@@ -37,11 +37,6 @@
     margin: auto;
 }
 
-.intro {
-    background: url("./fleet.svg") no-repeat right center / 35% auto;
-    padding: 16px 36% 24px 0;
-}
-
 .vp-doc .intro h1 {
     font-size: clamp(38px, 5vw, 54px);
     line-height: 1.1;
@@ -52,7 +47,7 @@
     font-size: 18px;
     line-height: 1.6;
     color: var(--vp-c-text-2);
-    max-width: 46ch;
+    text-wrap: balance;
 }
 
 .vp-doc .intro ul {
@@ -93,14 +88,7 @@
 }
 
 @media (max-width: 639px) {
-    .intro {
-        background-position: right top;
-        background-size: 86px;
-        padding: 12px 0 0;
-    }
-
     .vp-doc .intro p {
-        margin-top: 24px;
         font-size: 16px;
     }
 }
