@@ -69,6 +69,11 @@ secrets:
 
 Paper management-server secrets are generated and applied automatically before supported Paper startup, or adopted from existing runtime. Saved `management-server-secret` uses `${secret:crafleet.management-server}` and resolves from the owner-only `.crafleet/secrets/management-server.txt`; do not add a manual reference or rotate an existing value. Explicit references are preserved, and inspections/dry runs do not create the private file. Other saved secrets use `${secret:NAME}`. Capture tokenizes known values; deployment resolves them. Crafleet does not load `.env` files. Other unregistered known server secrets are rejected, but plugin-specific secrets need review. Runtime/restored files may contain plaintext.
 
+For a new file with a registered credential, verify its location and [preview a narrowly filtered initial capture](operations.md#capture-files).
+An exact-path capture can return `SECRET_LOCATION` when no saved template exists.
+Verify that the saved text contains the expected reference, such as `${secret:DATABASE_PASSWORD}`, without logging the value.
+Investigate any change to the location in an existing template before proceeding.
+
 ## Backup selection
 
 `backup.repository` enables automatic update backups. Omit it to allow startup and deployment without automatic backups, even if file or database selections are declared. A configured repository that is unavailable remains an error. Recovery groups must either omit the repository on every member or configure the same alias on every member.

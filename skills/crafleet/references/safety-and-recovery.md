@@ -51,10 +51,10 @@ For `RECOVERY_REQUIRED` or `BUSY`, inspect `status` and `doctor --json`. Wait fo
 For a settings-only interruption, check [standalone live recovery](#standalone-live-recovery) before stopping Java or discarding pending changes.
 
 For ordinary recovery, verify Java is stopped before `recover --dry-run`. Select all members of a group from the workspace root for preview and execution.
-`recover --unlock` cleans up eligible stale locks and continues with ordinary recovery. Check that owners have exited and preview both effects with `recover --unlock --dry-run`. Never combine it with `--keep-runtime`.
+`recover --unlock` cleans up eligible stale locks and continues with ordinary recovery. Stop the managed server, verify that owners have exited and run `recover --unlock --dry-run`. This checks ownership and previews ordinary recovery without listing the locks. Never combine it with `--keep-runtime`.
 Execute only the authorized recovery, then recheck validation, status and relevant application health.
 For a restore, follow the [database-specific rules](#databases).
 
-Capture interruption uses `recover`. Migration interruption uses `files migrate --from config` to resume or `--rollback` to reverse. Do not delete journals, locks, or partially applied files. Changed identities or unexplained external edits require investigation before proceeding.
+For an interrupted capture, inspect `result[].files.recovered` and `files.action` in `recover --dry-run --json`. Text output alone can miss a pending capture. A restore preview only flags the restore. Check its journal for the phase and recorded identities. Migration interruption uses `files migrate --from config` to resume or `--rollback` to reverse. Do not delete journals, locks, or partially applied files. Changed identities or unexplained external edits require investigation before proceeding.
 
 Report created snapshot IDs and any server left stopped, unknown, or needing recovery. A submitted command, queued plan, or spawned process is not proof of completion.
