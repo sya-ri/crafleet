@@ -97,7 +97,12 @@ CI caches downloads in `artifacts/fixtures/cache` by OS, architecture and both f
 It checks restored files against the locked hashes and sizes and downloads anything missing.
 Each run rebuilds the plugins and checks reproducibility.
 Generated manifests, compiled plugins and mutable test data stay out of the cache.
-Keep actions, images and fixtures pinned.
+Keep database images pinned by digest in the test matrix.
+
+GitHub reads [`actions.lock`](../.github/workflows/actions.lock) to pin each action and its dependencies.
+Install [gh-actions-lock](https://github.com/github/gh-actions-lock) with `gh extension install github/gh-actions-lock`.
+After changing an action, run `gh actions-lock`, review the generated commits and include the lockfile in the same change.
+Use `gh actions-lock --verify-local` to check coverage or `gh actions-lock --verify` to verify the commits against GitHub.
 
 ## Real servers
 
