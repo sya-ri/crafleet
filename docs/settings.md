@@ -1,10 +1,8 @@
 # Runtime settings
 
 Look up a key in the [catalog](#catalog) or run `crafleet settings list` for the installed CLI.
-Use `crafleet settings show` to see each effective value and where it came from.
+Use `crafleet settings show` to see each effective value and [which source took precedence](#precedence).
 Both commands accept `--json` and the usual directory and workspace targets.
-
-[Precedence](#precedence) · [Unlimited values](#unlimited-values) · [Restart requirements](#when-changes-apply) · [File sizes](#file-size-limits) · [Deprecated inputs](#deprecated-compatibility-inputs)
 
 ## Precedence
 
@@ -31,6 +29,9 @@ settings:
         escapeTimeoutMs: 10
 ```
 
+In this example, `backup.maxFiles: -1` [removes the file count limit](#unlimited-values).
+If a running server still uses the old timeout, check [when changes apply](#when-changes-apply).
+
 ## Unlimited values
 
 All values are integers. **`-1` means unlimited**, only for keys marked below. `unlimited` is not accepted. Zero never means unlimited; it is accepted only when the finite range starts at zero (for example, no retries). Polling/delay intervals and chunk/page sizes must remain positive and finite. Millisecond values cannot exceed 2147483647, so Node timers cannot overflow. Invalid values and unknown keys fail before the operation starts.
@@ -43,7 +44,10 @@ Settings are resolved on the next command or process start. The runner saves the
 
 The SSH-specific default for `console.escapeTimeoutMs` is 100 ms when `SSH_CONNECTION` or `SSH_TTY` is present, preserving existing terminal behavior; its ordinary default is 10 ms.
 
-Lowering a limit can make existing state, journals or backups unreadable. Crafleet retains these files: increase the indicated setting and retry recovery. Do not delete recovery records to bypass a size error. `stop` and `status` retain their recovery path when declaration YAML is broken.
+Lowering a limit can make existing state, journals or backups unreadable.
+Crafleet retains these files. Increase the [limit for the affected file](#file-size-limits) and retry recovery.
+Do not delete recovery records to bypass a size error.
+`stop` and `status` retain their recovery path when declaration YAML is broken.
 
 Resolved declarations are cached for the current command, including concurrent reads and shared workspace settings. A new command gets a fresh cache. Processing loops reuse their limits from the current immutable project or workspace snapshot.
 
@@ -81,6 +85,7 @@ Remaining numeric constants describe formats or algorithms: UUID/hash lengths an
 ## Catalog
 
 This table and the JSON Schemas are generated from `packages/core/src/domain/settings.ts` during the build. Runtime validation and `settings list` use the same catalog.
+For older timeout names, see [deprecated inputs and their replacements](#deprecated-compatibility-inputs).
 
 <!-- catalog:start -->
 

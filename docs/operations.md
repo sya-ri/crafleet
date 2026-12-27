@@ -1,10 +1,8 @@
 # Server operations
 
 Run these commands on the server host from the directory containing `crafleet.yaml`, or pass `-C` with the project path.
-For a new project, follow [Getting started](getting-started.md).
+If you don't have a project yet, [create a server](getting-started.md) or [import a stopped server](#import-a-stopped-server).
 If an operation stopped halfway, [check recovery state](recovery.md) before preparing another change.
-
-[Import a server](#import-a-stopped-server) · [Update a plugin](#check-and-update-a-plugin) · [Deploy](#choose-a-deployment-window) · [Change live settings](#running-settings-deployment) · [Run Java](#runtime) · [Use the console](#console-history-and-completion) · [Manage a workspace](workspaces.md)
 
 ## Inspect a server before maintenance
 
@@ -21,7 +19,7 @@ Read the results together.
 1. Check the project name and process state in `status`. If the state is `unknown`, investigate ownership before taking any action. A PID by itself cannot identify the managed server.
 2. Inspect the pending installation in `deploy plan`. The plugins and managed paths can include unchanged entries. If a list ends with “more”, use `deploy plan --json` for the full list.
 3. Check `doctor --json` for `deployment.recovery`. The plan checks the local deployment journal, so `Recovery required: no` can still leave an interrupted file capture or group transaction to [recover](recovery.md).
-4. Compare the active, pending and locked versions in the two local inventories. Use `crafleet files diff` to check saved and runtime file changes.
+4. Compare the active, pending and locked versions before you [update a plugin](#check-and-update-a-plugin). Use `crafleet files diff` to check saved and runtime file changes.
 
 The plan reports the active installation on disk. Status reports the runner's launch identity.
 See [how deployments work](deployments.md) if those IDs differ or the latest locked plugin is still waiting to be deployed.
@@ -199,6 +197,8 @@ On an already running server, `start` leaves pending untouched.
 The `--active` paths need an existing active installation.
 Paper launches may require [Minecraft EULA consent](automation.md#consent-and-previews).
 
+If only configuration files changed, check whether you can [write the new settings to disk while Java is running](#running-settings-deployment).
+
 After the operation, repeat `crafleet status`, `crafleet deploy plan` and the relevant inventory.
 For a successful update, the reviewed pending ID should now be active and pending should be empty.
 After a launch, check `crafleet logs --lines 100` and verify that the plugin actually works in the server.
@@ -269,6 +269,7 @@ Review `crafleet files diff` and `crafleet deploy plan` before preparing the nex
 
 To run a prepared installation in the background, use `crafleet start`.
 The runner waits for both the startup message and a successful server status ping.
+Once the server is ready, [attach to its console](#console-history-and-completion) to send commands.
 If you see `START_TIMEOUT`, inspect `crafleet status` and the latest logs.
 Check `server-ip` and `server-port` in Paper's `runtime/server.properties`, or `bind` in Velocity's `runtime/velocity.toml`.
 For a foreground session, use `crafleet run` instead. **Ctrl-C in `run` requests a graceful shutdown.**
