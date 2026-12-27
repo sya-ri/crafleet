@@ -1,6 +1,6 @@
 # Contributing to Crafleet
 
-For help running a server, see the [operator guides](docs/README.md).
+For help running a server, see the [operator guides](https://crafleet.s7a.dev/).
 For a release, follow the [publishing procedure](docs/releasing.md).
 
 ## Get started
@@ -48,7 +48,8 @@ Put commands, prerequisites, expected results and recovery steps in the operator
 [Starting a server](docs/getting-started.md) shows the output to check after each step.
 [How deployments work](docs/deployments.md) explains why the versions in a project can differ.
 
-Keep each procedure in one place and link new pages from the [documentation index](docs/README.md).
+Keep each procedure on one page and group related tasks under headings.
+Follow the [site instructions](docs/development.md#documentation-site) to preview changes, update navigation and run `pnpm docs:build`.
 Developer guides explain the architecture and how to make a change.
 Link to tests for the individual assertions.
 Keep project-specific decisions in the agent skill and load its references by task.

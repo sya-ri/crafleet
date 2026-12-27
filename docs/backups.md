@@ -1,8 +1,8 @@
 # Backups and recovery
 
-Crafleet stops the managed servers so it can save the world, databases and active installation together in an encrypted restic repository.
-You can [register the repository](#register-a-repository) and [check coverage](#select-data-and-artifacts) while Java is running.
-For shared data, [register each member and select the complete group](#back-up-a-group).
+Crafleet saves the selected world files, database dumps and active installation metadata together in an encrypted restic repository.
+For your first backup, [register the repository](#register-a-repository) and [check coverage](#select-data-and-artifacts) while Java is running.
+If servers share data, [register each member and select the complete group](#back-up-a-group).
 
 | Command | Effect on the server |
 | --- | --- |
@@ -10,12 +10,15 @@ For shared data, [register each member and select the complete group](#back-up-a
 | [`backup restore`](#restore-a-snapshot) | Extracts a snapshot to a separate directory. The live world stays untouched. |
 | [`backup apply`](#preview-and-apply) | Stops the selected servers, replaces live data and leaves Java stopped. |
 
-If a restore was [interrupted](#interrupted-operations), keep writers stopped.
+If `backup apply` was [interrupted](#interrupted-operations), keep writers stopped.
 
 ## Decide when backups are required
 
 Set `backup.repository` to require a cold backup before `start`, `run`, `restart` or a stopped `deploy apply` replaces an existing installation or runtime data.
 If a prerequisite check or the snapshot fails, the update stops.
+
+On a standalone project's first launch, Crafleet skips that backup if there is no active installation and `runtime/` contains no files other than `eula.txt`.
+If the new server will use an existing database or shared directory, [back it up explicitly](#create-a-cold-backup) first. A snapshot without an active installation supports [extraction only](#restore-a-snapshot).
 
 **Without a repository, automatic backups are skipped.** This applies even if you have declared files or databases.
 `doctor` reports `skip` for `backup.repository`, and Crafleet proceeds without prompting or preparing restic.
@@ -30,7 +33,7 @@ Other architectures support `backup plan` only.
 
 1. Verify the local disk or NAS is mounted. Choose an absolute path outside selected data and staging, with an existing parent. On Windows, for example, use `C:\Backups\survival`.
 2. Set the repository password in an environment variable or use `--password-file` with a private file. Keep the reference available across sessions.
-3. Use `--init` only for a new encrypted repository in an empty or absent directory. Omit it to register existing storage.
+3. Run the following commands from the server project. Use `--init` only for a new encrypted repository in an empty or absent directory. Omit it to register existing storage.
 
 ```sh
 crafleet backup setup main --path /mnt/backups/survival --password-env CRAFLEET_BACKUP_PASSWORD --init
@@ -46,18 +49,22 @@ Use a different alias for each path or password reference.
 Checking [snapshot integrity](#inspect-snapshots) requires a separate command.
 A missing mount or changed ID blocks creation. Verify the mounted path before retrying.
 
-**Check the plan after setup, even if you ran it earlier.**
-If the project had no `backup` block, the earlier plan used default patterns. Setup writes `files: []` in that case.
-Add [file patterns](#select-data-and-artifacts) and confirm that a known world file appears before taking a snapshot.
+**Check the plan again after setup.** If the project had no `backup` block, the earlier plan used default patterns, but setup writes `files: []`.
+Add the [file patterns](#select-data-and-artifacts) you need before taking a snapshot.
 
 ## Select data and artifacts
 
-In `crafleet backup plan`, look for shared data under **Roots**, a known world file under **Selected files after exclusions** and each database ID under **Databases**.
-If the terminal cuts off the list, use `crafleet backup plan --json`.
-Allow space beyond the **Staging estimate** for database dumps and embedded JARs.
+Run `crafleet backup plan` after editing `crafleet.yaml`. Use `crafleet backup plan --json` if the terminal cuts off the list.
+
+| Plan output | What to check |
+| --- | --- |
+| **Roots** | Look for the runtime directory and each shared data location. |
+| **Selected files after exclusions** | Find a known world file such as `runtime/world/level.dat`. A listed root alone does not guarantee that its files were selected. |
+| **Databases** | Match each ID to a database that must agree with the world. |
+| **Staging estimate** | Allow extra space for database dumps and embedded JARs. |
 
 New projects select `runtime/**` and `shared-data/**` with the exclusions shown below.
-This example for `crafleet.yaml` omits shared data and adds the active JARs separately.
+This example keeps both and adds the active JARs separately. Omit `shared-data/**` only if you do not need that data.
 
 ```yaml
 backup:
@@ -65,6 +72,7 @@ backup:
     artifacts: all
     files:
         - runtime/**
+        - shared-data/**
         - "!**/*.[jJ][aA][rR]"
         - "!runtime/logs/**"
         - "!runtime/crash-reports/**"
@@ -75,7 +83,7 @@ backup:
 
 Relative rules start at the project directory. A pattern includes paths, `!` excludes them and the last match wins.
 Crafleet ignores `.gitignore` and rejects `!!`. Name external sources explicitly, for example `/srv/scores/**`.
-A missing external source, symlink or junction can block the plan. Rerun the plan after editing the patterns.
+A missing external source, symlink or junction can block the plan.
 
 ### Choose how to recover JARs
 
@@ -139,22 +147,34 @@ crafleet --filter alpha --filter beta backup check --repository-only
 crafleet --filter alpha --filter beta backup plan
 ```
 
-Use the [same full selection](workspaces.md#shared-recovery-groups) for creation, application, recovery and startup. A partial selection can return `BACKUP_GROUP_PARTIAL`.
+The remaining examples show a standalone project. For a group, keep `--filter alpha --filter beta` after `crafleet` for [the full selection](workspaces.md#shared-recovery-groups).
+Creation, application, recovery and startup can fail with `BACKUP_GROUP_PARTIAL` if a member is missing.
 Inspect or apply one project or one complete group at a time.
 
 ## Create a cold backup
 
-1. Check `crafleet status` and `crafleet backup plan`. Stop unmanaged writers yourself.
-2. Run `crafleet backup create`. Add `--leave-stopped` to prevent automatic resume.
-3. Record the snapshot ID. Check `crafleet status` for expected processes and active installations.
+Check which servers are running and record their active installation IDs. Verify the repository and selection before scheduling downtime.
 
-Crafleet checks repository identity, staging capacity and database prerequisites before shutdown. If those checks fail, running servers stay up.
-Unless you passed `--leave-stopped`, Crafleet resumes previously running servers after a successful snapshot.
-It starts the same active installations and leaves pending updates untouched.
+```sh
+crafleet status
+crafleet backup check --repository-only
+crafleet backup plan
+```
 
-If snapshot creation fails after shutdown, the servers stay stopped.
-If you see `BACKUP_SAVED_RESTART_FAILED`, the snapshot succeeded but a server failed to resume.
-Look up the snapshot in `crafleet backup list` and check each server's status and logs before restarting it.
+Stop unmanaged writers yourself. To keep Java stopped for further maintenance, add `--leave-stopped` to `backup create`.
+
+```sh
+crafleet backup create
+crafleet status
+```
+
+Record the snapshot ID from `Created cold backup`. Unless you used `--leave-stopped`, previously running servers should be back on the same active installations. Pending updates stay pending.
+
+| Where creation stopped | What to do |
+| --- | --- |
+| Repository, staging space or database checks failed before shutdown | Running servers stay up. Correct the reported prerequisite and retry. |
+| Snapshot failed after shutdown | Leave writers stopped. Check the error and the status of every member before retrying. |
+| `BACKUP_SAVED_RESTART_FAILED` | The snapshot succeeded. Find it in `crafleet backup list`, then check each server's status and logs. Once the cause is resolved, `crafleet start --active` starts the selected servers without applying pending updates. In a group this can also start members that were stopped before the backup. |
 
 ### Inspect snapshots
 
@@ -167,59 +187,75 @@ Omit `--latest` for the full history. JSON includes IDs, timestamps, tags and av
 `--include-paths` adds recorded source paths up to the output limit. For new snapshots these are staging directories.
 To inspect individual files, run `crafleet backup show SNAPSHOT_ID --json`.
 
-Use `backup diff BEFORE_ID AFTER_ID` to compare two snapshots.
-Run `backup check` for repository integrity or `backup check --read-data` to read all encrypted packs.
+Use `crafleet backup diff BEFORE_ID AFTER_ID` to compare two snapshots.
+Run `crafleet backup check` for repository integrity or `crafleet backup check --read-data` to read all encrypted packs.
 Allow time and memory for a full data check. On sensitive hosts, consider an OS resource group for restic maintenance.
 
 ## Restore a snapshot
 
-Replace `SNAPSHOT_ID` with an ID from `backup list` (8–64 lowercase hexadecimal characters).
-Choose a private, empty directory outside the project, Crafleet home and repositories.
-Restored files can contain plaintext credentials.
+Use `crafleet backup list` to choose a snapshot from this project or group.
+Replace `SNAPSHOT_ID` with its ID (8–64 lowercase hexadecimal characters).
+Choose a private, empty directory outside the project, Crafleet home and repositories. Restored files can contain plaintext credentials.
 
 ```sh
 crafleet backup show SNAPSHOT_ID --json
 crafleet backup restore SNAPSHOT_ID --to /restore/survival --dry-run
+```
+
+Check the creation time, files and databases in the snapshot. The preview checks the snapshot tree and estimates space for both the temporary archive and the extracted data.
+If the selection and destination are correct, extract the snapshot.
+
+```sh
 crafleet backup restore SNAPSHOT_ID --to /restore/survival
 ```
 
-The preview estimates required space. Extraction verifies the data without touching the live world.
-For inspection, stop here. If the snapshot lacks an active installation for any member, you can inspect the files but cannot apply the snapshot automatically.
+**For inspection, stop here.** Extraction verifies the data without touching the live world.
+If any member lacks a recorded active installation, you can inspect the files but cannot apply the snapshot automatically.
 
 ### Preview and apply
 
 **`backup apply` can delete or overwrite data and clears pending installations.** Keep the extraction intact until recovery is complete.
+Use the JSON from `backup show` to build the command. Supply the same options in both the preview and the final command.
+
+| Snapshot contains | Required selection |
+| --- | --- |
+| Runtime files only | No mapping is needed. Crafleet restores each member's own `runtime/`. |
+| Files under an additional data root | Look up its ID and kind in `result.roots`. Supply `--map ROOT_ID=ABSOLUTE_PATH` for each additional root with files. Stored source paths are never automatic destinations. |
+| Database dumps | Repeat `--database ID` for every entry in `result.databases`. Verify the current target for each matching ID and engine in `crafleet.yaml`. A partial database restore is refused. |
+
+**Leave runtime roots out of `--map`.** In a group snapshot they also have `external: true`.
+Identify them by `result.active.group.members[].runtimeRootId`.
+Mapping one of these IDs explicitly fails with `RESTORE_MAPPING`.
+
 For a standalone project with only runtime files, preview the replacement with this command.
 
 ```sh
 crafleet backup apply /restore/survival --dry-run
 ```
 
-If the snapshot includes other targets, pass these options to `backup apply` **with and without `--dry-run`**.
+For a snapshot with a `shared-data/**` directory and the SQLite database `players`, replace `ROOT_ID` with the shared directory's ID.
+For a `file` root, map to the full filename instead, such as `/srv/survival/shared-data/scores.dat`.
 
-| Snapshot contains | Required selection |
-| --- | --- |
-| Files under an additional data root | Use `--map ROOT_ID=ABSOLUTE_PATH` for each additional root with files. Get its ID and kind from `backup show SNAPSHOT_ID --json`. Stored source paths are never automatic destinations. |
-| Database dumps | Repeat `--database ID` once for each dump. Each ID and engine must match a current declaration. A partial database restore is refused. |
+```sh
+crafleet backup apply /restore/survival --map ROOT_ID=/srv/survival/shared-data --database players --dry-run
+```
 
-**Leave runtime roots out of `--map`.** In a group snapshot they also have `external: true`.
-Crafleet matches each `result.active.group.members[].runtimeRootId` to the member's own `runtime/` directory.
-Mapping one of these IDs explicitly fails with `RESTORE_MAPPING`.
-
-For a `directory` root such as `shared-data/**`, map to a directory like `/srv/survival/shared-data`.
-For a `file` root, map to the full filename, such as `/srv/survival/shared-data/scores.dat`.
+If you see `DATABASE_SQLITE_BUSY`, close SQLite cleanly before repeating the preview. Do not delete `-wal`, `-shm` or `-journal` files to bypass the check.
 
 Review every `replace` and `remove` entry. Add `--json` if the preview is truncated.
 Under restored roots, Crafleet can remove a file that the current backup plan selects if the snapshot lacks it.
 If `RESTORE_UNPROTECTED_TARGET` blocks the operation, include the affected data file in the pre-restore backup before replacing it.
-The final command checks exact JAR availability and live database clients before shutdown.
+The preview verifies embedded JARs. Pending or newer JARs cannot replace missing or corrupt ones.
+The final command also checks access to other required JARs and tests database connectivity before shutdown.
 
 Stop unmanaged writers to the target files and databases. Repeat the reviewed command without `--dry-run` and confirm.
 Crafleet stops the selected writers, takes a pre-restore snapshot, restores data and the recorded active artifacts, and leaves Java stopped.
-Missing or corrupt embedded JARs block restoration. Pending or newer JARs cannot replace them.
 
-Record the **pre-restore snapshot** ID. Check `crafleet status`, `crafleet deploy plan` and the restored world and databases.
-Run `crafleet start --active` to launch the restored installation. Check the logs and confirm that plugins can read player data before allowing players back.
+Record the **pre-restore snapshot** ID separately from the snapshot you applied. It identifies the data saved immediately before replacement.
+Check `crafleet status` and `crafleet deploy plan`. Expect a stopped server with an active installation and no pending installation.
+
+Verify the restored world and databases before running `crafleet start --active`.
+Check the logs and confirm that plugins can read player data before allowing players back.
 The YAML and shared lock stay unchanged, so `install` can prepare the declared versions again.
 
 ## Interrupted operations
@@ -231,9 +267,11 @@ For [stale locks](recovery.md#when-a-lock-remains), preview cleanup and recovery
 | Interruption | What to do |
 | --- | --- |
 | Failed extraction | Leave any `.crafleet-restore-incomplete.json` marker in place. Investigate the error and extract again into a fresh empty directory. |
-| File replacement or SQLite restore | Keep writers stopped. Check `recover --dry-run` for the whole group before [ordinary recovery](recovery.md#preview-ordinary-recovery). Investigate changed targets or SQLite sidecars first. |
+| `backup apply` failed before writing a restore journal | Check `crafleet status` and `crafleet doctor --json`. Java may already be stopped. If no operation needs recovery, correct the reported error and repeat the [apply preview](#preview-and-apply). |
+| File replacement or SQLite restore | Keep writers stopped. Investigate changed targets or SQLite sidecars first. [Preview recovery](recovery.md#preview-ordinary-recovery) with `crafleet recover --dry-run --json` for the project or complete group. A `restore: true` row means recovery will resume the recorded replacement. |
 | MySQL or MariaDB import may have begun (`RESTORE_DATABASE_RECOVERY`) | Keep writers stopped. Use the journal's pre-restore `backupId` for manual database recovery. Crafleet will not replay a possibly partial import. |
 | PostgreSQL replacement | [Resume the verified stage](postgresql-backup.md#interrupted-recovery). Leave the retained database disabled. |
+| `RESTORE_CLEANUP` after group recovery | The group was restored and remains stopped. Inspect the private working directory named in the error before cleaning it up. Do not apply the snapshot again. |
 | Capture or migration of saved files | Follow [file recovery](files.md#recovery). |
 
 If Java has run against the replacement, a rollback must recover the world, databases and active JARs together from a consistent snapshot.

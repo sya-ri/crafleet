@@ -8,7 +8,7 @@ A normal restart applies the pending update.
 
 ## Install
 
-On the server host, check the [Node.js and Java requirements](https://github.com/sya-ri/crafleet/blob/master/docs/getting-started.md#check-the-host), then install the CLI and list its commands.
+On the server host, check the [Node.js and Java requirements](https://crafleet.s7a.dev/getting-started.html#check-the-host), then install the CLI and list its commands.
 
 ```sh
 npm install --global crafleet
@@ -19,12 +19,12 @@ For help without a global install, run `npx crafleet --help`.
 
 ## Set up a server
 
-- [Create a server and connect to its console](https://github.com/sya-ri/crafleet/blob/master/docs/getting-started.md#create-a-project).
-- [Import a stopped server](https://github.com/sya-ri/crafleet/blob/master/docs/operations.md#import-a-stopped-server). Crafleet copies the files into a new project and leaves the original intact.
+- [Create a server and connect to its console](https://crafleet.s7a.dev/getting-started.html#create-a-project).
+- [Import a stopped server](https://crafleet.s7a.dev/getting-started.html#import-a-stopped-server). Crafleet copies the files into a new project and leaves the original intact.
 
 ## Documentation
 
-- [Server operations, backups and recovery](https://github.com/sya-ri/crafleet/blob/master/docs/README.md)
-- [Changelog](https://github.com/sya-ri/crafleet/blob/master/CHANGELOG.md)
+- [Crafleet documentation](https://crafleet.s7a.dev/)
+- [Changelog](https://crafleet.s7a.dev/releases/)
 - [Contributing](https://github.com/sya-ri/crafleet/blob/master/CONTRIBUTING.md)
 - [MIT license](https://github.com/sya-ri/crafleet/blob/master/LICENSE)

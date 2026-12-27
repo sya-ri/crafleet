@@ -1,7 +1,8 @@
 # Server operations
 
-On the server host, run commands in the directory containing `crafleet.yaml` or pass `-C` with the project path.
-For a first installation, [create a server](getting-started.md) or [import a stopped server](#import-a-stopped-server).
+Run commands on the server host in the directory containing `crafleet.yaml`, or pass `-C` with the project path.
+You can [prepare a plugin update](#check-and-update-a-plugin) while players are online and [apply it during a restart](#choose-a-deployment-window).
+For a first installation, [create or import a server](getting-started.md).
 After an interruption, [check recovery state](recovery.md) before preparing another change.
 
 ## Inspect a server before maintenance
@@ -16,7 +17,7 @@ crafleet server
 
 First confirm the project name and process state in `status`. If the state is `unknown`, establish which process owns the server before making changes. A PID alone cannot identify it.
 
-Compare the launch ID in `status` with the active installation on disk in `deploy plan`.
+Compare the launch ID in `status` with the active installation on disk in `deploy plan`. Use `crafleet status --json` for the full `activeId`.
 [These IDs can differ](deployments.md) after a live settings change.
 The plan lists all pending plugins and managed paths, including unchanged entries.
 If a list ends with “more”, use `deploy plan --json` for the full list.
@@ -24,65 +25,34 @@ If a list ends with “more”, use `deploy plan --json` for the full list.
 Even when the plan says `Recovery required: no`, look for `deployment.recovery` in `doctor --json`.
 The plan checks the local deployment journal. An interrupted file capture or group operation can still [require recovery](recovery.md).
 
-Before [updating a plugin](#check-and-update-a-plugin), compare **ACTIVE**, **PENDING** and **LOCKED** in the plugin and server listings.
+The plugin and server listings show which versions are on disk (**ACTIVE**), prepared for deployment (**PENDING**) and recorded in the lock (**LOCKED**).
 `crafleet files diff` shows changes in saved files and in `runtime/`.
-
-## Import a stopped server
-
-If Crafleet already manages the source, use that project or a [verified restore](backups.md#restore-a-snapshot).
-For an unmanaged server, resolve any queued JARs in `plugins/update/` and stop the server and all other writers.
-**`--stopped` confirms that the source is already stopped.** The command cannot shut it down for you.
-
-Choose an empty destination outside the source tree. The example imports a Paper 26.2 server from `old-server/` into `my-server/`.
-Supply the actual project name, type and version. If the JAR has a different name or location from `old-server/server.jar`, add `--server-jar` with its source-relative path.
-
-```sh
-crafleet import ./old-server ./my-server --name survival --type paper --version 26.2 --stopped --dry-run --json
-```
-
-Before copying, verify the destination in `result.target`, the file count in `result.files` and the plugin IDs in `result.plugins`.
-
-```sh
-crafleet import ./old-server ./my-server --name survival --type paper --version 26.2 --stopped
-crafleet -C ./my-server validate
-crafleet -C ./my-server deploy plan
-crafleet -C ./my-server plugins
-cd ./my-server
-```
-
-Import copies the server and plugin JARs into `imports/` as local sources, populates `runtime/` and prepares an installation without contacting providers.
-Java stays stopped. If the copy fails partway through, Crafleet blocks startup in the incomplete destination.
-Keep that directory for inspection and retry in a fresh one.
-
-Before the first start, [configure backups](backups.md#register-a-repository) for existing worlds and databases.
-[Register credentials](files.md#secrets-and-formats) before capturing selected runtime files into `files/`.
-Keep the source copy stopped while the imported server uses its ports or databases.
-
-After [starting and checking the new server](getting-started.md#start-and-check-the-server), take a [cold backup](backups.md#create-a-cold-backup) and verify it before retiring the original.
-A snapshot taken before the first deployment can preserve the files but lack the active installation that `backup apply` requires.
 
 ## Artifacts and deployment
 
 ### Check and update a plugin
 
-Use the name from `crafleet plugins`. For a project that already declares LuckPerms, check its release and compare it with the installed versions.
+Use the name in the first column of `crafleet plugins`. This example updates LuckPerms from Modrinth on a running Paper server.
 
 ```sh
+crafleet plugins
 crafleet plugins check LuckPerms
-crafleet plugins --latest
 ```
 
-`plugins check` queries providers without changing declarations or runtime data. Omit the name to check all declared plugins.
+`plugins check` compares the lock with the provider without changing the project. Omit the name to check all declared plugins.
+For a single view of local and provider versions, run `crafleet plugins --latest`.
 
-- **Up to date** means the lock matches the provider. Compare **ACTIVE** and **LOCKED** in `plugins --latest` to see whether the update has reached disk.
-- **Local file** means you need to [reimport the JAR](#use-a-local-jar) after rebuilding it.
-- For **update available**, preview the new selection before preparing the update.
+- **up to date** means the lock matches the provider. If the version you want is already pending, [schedule the restart](#choose-a-deployment-window).
+- **local file** means the project uses a JAR on disk. [Replace the source JAR and reimport it](#use-a-local-jar).
+- **update available** means the provider's selection differs from the lock or the lock entry is missing. Check the release notes for compatibility before updating.
+
+Preview the update to LuckPerms.
 
 ```sh
 crafleet plugins update LuckPerms --dry-run
 ```
 
-The preview can leave versions unresolved. The next command selects the release and checks the JAR.
+The preview leaves version selection and JAR verification to the actual update, which also writes `crafleet.yaml` and `crafleet-lock.yaml`.
 For a specific provider version, add `--to <version>` with exactly one plugin name.
 **Omitting all names selects every declared plugin for update.**
 
@@ -92,16 +62,84 @@ crafleet plugins
 crafleet deploy plan
 ```
 
-The new version should be pending and the active version unchanged.
-The update prepares the entire project, so review other pending changes before [choosing a deployment window](#choose-a-deployment-window).
+For example, after preparing LuckPerms 5.5.71, the plugin listing might look like this.
 
-For the server JAR, `crafleet server check` reports available builds and `crafleet server --latest` also shows local versions.
+```text
+NAME       SOURCE    ACTIVE    PENDING   LOCKED
+---------  --------  --------  --------  --------
+LuckPerms  modrinth  5.5.53    5.5.71    5.5.71
+```
+
+Java is still using 5.5.53. The update prepared the whole project, so check the other plugins and configuration paths in the plan.
+Note the **Pending installation** ID. If [nothing is pending](deployments.md#why-a-pending-id-can-stay-the-same), there is no update to apply.
+
+### Choose a deployment window
+
+If servers share a database, [plan a restart of the whole group](workspaces.md#shared-recovery-groups).
+For a single running server, confirm the pending ID still matches your plan before taking it offline.
+
+```sh
+crafleet deploy plan
+crafleet files diff
+crafleet doctor --json
+```
+
+Resolve any [file conflicts](files.md#review-differences) and failed diagnostics before restarting.
+If `backup.repository` reports `skip`, **the update will proceed without an automatic backup**.
+With a repository configured, verify access and identity with `crafleet backup check --repository-only` and check [backup coverage](backups.md#select-data-and-artifacts) with `crafleet backup plan`.
+An ordinary deployment over existing data then requires a successful cold backup, even if Java has already stopped.
+
+### Restart and verify the update
+
+When players can disconnect, restart the server to apply the pending installation.
+
+```sh
+crafleet restart
+```
+
+Once Java starts, verify that it loaded the update.
+
+```sh
+crafleet status
+crafleet deploy plan
+crafleet plugins
+crafleet logs --lines 100
+```
+
+Look for `running` and `Pending installation: none`. The **Active installation** ID should match the pending ID you recorded.
+In the example, **ACTIVE** and **LOCKED** should now both show 5.5.71 for LuckPerms.
+Check the logs for plugin errors and try a command that requires a permission you granted through LuckPerms.
+
+If the restart fails, check `crafleet status` **before** retrying. The old server can still be running if a prerequisite failed.
+After shutdown, a failed file check or backup leaves it stopped.
+For `JAR_DRIFT` or `UNMANAGED_JAR`, compare the unexpected JAR with the declared sources.
+For `DEPLOY_INTERRUPTED`, [inspect the journal and preview recovery](recovery.md) before another deployment.
+
+#### Other ways to apply or defer changes
+
+| Current state and goal | Command |
+| --- | --- |
+| Stopped, apply pending and launch | `crafleet start` |
+| Stopped, apply pending and leave Java stopped for inspection | `crafleet deploy apply` |
+| Running, restart the deployed installation and leave pending untouched | `crafleet restart --active` |
+| Stopped, launch the deployed installation and leave pending untouched | `crafleet start --active` |
+
+On an already running server, `start` leaves pending changes untouched.
+`--active` requires a previously deployed installation.
+Paper launches may require [Minecraft EULA consent](automation.md#consent-and-previews).
+If only configuration files changed, check whether you can [write the new settings to disk while Java is running](#running-settings-deployment).
+
+### Update the server JAR
+
+`crafleet server check` reports available builds. To include local versions, run `crafleet server --latest`.
 Run `crafleet server update` to prepare the new build. For official Paper and Velocity sources, `--to` selects a build of the declared version.
+Review `crafleet deploy plan`, [apply the installation](#choose-a-deployment-window) and confirm the active build with `crafleet server`.
 
 ### Plugin sources
 
 `crafleet plugins add modrinth:luckperms` prepares the latest eligible release of LuckPerms.
 To remove it later, `crafleet plugins remove LuckPerms` stages removal and leaves its data directory in place.
+[Apply either change](#choose-a-deployment-window) at the next managed start or restart.
 
 `plugins add` accepts one or more sources in these formats.
 
@@ -139,9 +177,10 @@ Source paths are relative to `crafleet.yaml`.
 A quoted glob such as `'file:../build/MyPlugin-*.jar'` must match exactly one JAR.
 The equivalent structured form for a single path is `{ provider: file, path: ../build/MyPlugin.jar }`.
 
-When you rebuild the JAR at the same path, run `crafleet plugins update MyPlugin` to import the new bytes.
-For an imported local server JAR, update the declared source file and run `crafleet server update`.
-Local sources do not accept `--to`. Keep the previous JARs available for restores unless snapshots embed them.
+To update a local JAR, replace the source file declared in `crafleet.yaml`. On an [imported server](getting-started.md#import-a-stopped-server), look under `imports/plugins/` or `imports/server/`.
+Keep the previous JARs available for restores unless snapshots embed them.
+Run `crafleet plugins update MyPlugin` with the plugin's ID or `crafleet server update` for the server JAR, then [review the plan and restart](#choose-a-deployment-window).
+Local sources do not accept `--to`.
 
 ### Prepare edits from Git
 
@@ -174,36 +213,6 @@ While the host still has network access, use the account and `CRAFLEET_HOME` tha
 1. Run `crafleet install --frozen-lockfile` to fetch missing artifacts for the reviewed lock, then inspect `crafleet deploy plan`.
 2. If the project uses restic, run `crafleet tools prepare restic` to install the pinned executable.
 3. For projects with backups enabled, verify [repository access](backups.md#register-a-repository) before disconnecting. The repository must remain reachable during maintenance.
-
-### Choose a deployment window
-
-If servers share a database, [select the whole group](workspaces.md#shared-recovery-groups).
-Run `crafleet doctor --json`. If `backup.repository` reports `skip`, **the update will proceed without an automatic backup**.
-With a repository configured, verify access and identity with `crafleet backup check --repository-only`.
-An ordinary deployment over existing data then requires a successful cold backup, even if Java has already stopped.
-
-| Current state and goal | Command |
-| --- | --- |
-| Running, apply pending during maintenance | `crafleet restart` |
-| Stopped, apply pending and launch | `crafleet start` |
-| Stopped, apply pending and leave Java stopped for inspection | `crafleet deploy apply` |
-| Running, restart the deployed installation and leave pending untouched | `crafleet restart --active` |
-| Stopped, launch the deployed installation and leave pending untouched | `crafleet start --active` |
-
-On an already running server, `start` leaves pending changes untouched.
-`--active` requires a previously deployed installation.
-Paper launches may require [Minecraft EULA consent](automation.md#consent-and-previews).
-
-If only configuration files changed, check whether you can [write the new settings to disk while Java is running](#running-settings-deployment).
-
-After an update, run `crafleet status`, `crafleet deploy plan` and `crafleet plugins` or `crafleet server` again.
-The reviewed pending ID should now be active, with no pending installation.
-After startup, check `crafleet logs --lines 100` for errors and test the updated plugin in the game.
-
-If a restart fails, check the process state **before** retrying. The old server can still be running if a prerequisite failed.
-After shutdown, a failed file check or backup leaves it stopped.
-For `JAR_DRIFT` or `UNMANAGED_JAR`, compare the unexpected JAR with the declared sources.
-For `DEPLOY_INTERRUPTED`, [inspect the journal and preview recovery](recovery.md) before another deployment.
 
 ### Running settings deployment
 

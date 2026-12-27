@@ -24,6 +24,9 @@
         "test:package": "node scripts/test-package.mjs",
         "check:architecture": "node scripts/check-architecture.mjs",
         "check:release-notes": "node scripts/release-notes.mjs --check",
+        "docs:dev": "vitepress dev docs",
+        "docs:build": "vitepress build docs && node scripts/check-docs.mjs",
+        "docs:preview": "vitepress preview docs",
         "build:addons": "node addons/build.mjs",
         "test:addons": "node addons/test-servers.mjs",
         "build": "pnpm build:addons && tsdown && node scripts/build-assets.mjs",
@@ -39,8 +42,10 @@
         "@types/node": "26.6.6",
         "@vitest/coverage-v8": "5.1.0",
         "arktype": "2.2.9",
+        "parse5": "8.1.1",
         "tsdown": "0.23.7",
         "typescript": "7.0.2",
+        "vitepress": "1.6.4",
         "vitest": "5.1.0",
         "yaml": "2.9.1"
     }
