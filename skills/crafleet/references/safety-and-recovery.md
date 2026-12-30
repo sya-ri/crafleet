@@ -50,7 +50,7 @@ Never send a generic reload automatically.
 ### Standalone live recovery
 
 Check the installed `recover --help --json` before proposing `--keep-runtime`.
-The option and automatic rollback are unavailable in 0.5.9.
+The option and automatic rollback require Crafleet 0.5.10 or later.
 
 `LIVE_DEPLOY_ROLLED_BACK` means automatic rollback completed.
 If a standalone live deployment still needs recovery, decide which files to keep.
