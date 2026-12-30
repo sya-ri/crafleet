@@ -5,8 +5,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { BackupProcessRunner } from "../../packages/adapters/src/restic/process.js";
 
 const images = {
-    17: "postgres@sha256:29e0bb09c8e7e7fc265ea9f4367de9622e55bae6b0b97e7cce740c2d63c2ebc0",
-    18: "postgres@sha256:7157393f508fd8eb46119937fab39813783fe3e7d4c6316c45c12ce2ea25e61d",
+    17: "postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
+    18: "postgres:18.7@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc",
 } as const;
 
 /** Test transport only: official clients run against an unexposed disposable DB. */

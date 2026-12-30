@@ -57,7 +57,26 @@ The shared builder and CI job pick it up from its directory.
 
 ## Runtime verification and CI
 
-After building, set the Java homes required by the projects' runtime matrices (`CRAFLEET_JAVA8`, `CRAFLEET_JAVA17`, `CRAFLEET_JAVA21`, and `CRAFLEET_JAVA25` for console). Only after accepting the [Minecraft EULA](https://www.minecraft.net/eula), set `CRAFLEET_E2E_EULA=true` for Paper tests, then run:
+The console addon runs on four Temurin builds in the [Addons job](../.github/workflows/ci.yml).
+To run the same builds locally, install the extra JDKs from the repository root and point the test runner at each Java home.
+The build JDK comes from [mise.toml](../mise.toml).
+
+```sh
+java8=java@temurin-8.0.514+1
+java17=java@temurin-17.0.21.1+2
+java21=java@temurin-21.0.13.1+2.0.LTS
+mise install "$java8" "$java17" "$java21"
+export CRAFLEET_JAVA8="$(mise where "$java8")"
+export CRAFLEET_JAVA17="$(mise where "$java17")"
+export CRAFLEET_JAVA21="$(mise where "$java21")"
+export CRAFLEET_JAVA25="$(mise where java)"
+```
+
+The version strings differ because `actions/setup-java` encodes the fourth version component in the build metadata.
+For example, mise's `17.0.21.1+2` is `17.0.21+100000002` in CI.
+
+After building the addons, set `CRAFLEET_E2E_EULA=true` for Paper tests only if you have accepted the [Minecraft EULA](https://www.minecraft.net/eula).
+Run the server tests in the same shell.
 
 ```sh
 pnpm test:addons
