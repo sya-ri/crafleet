@@ -38,7 +38,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build
             - run: pnpm test:completion
 
@@ -68,7 +68,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build:addons
             - name: Verify quality and coverage on the development baseline
               if: matrix.node == '24.11.1'
@@ -104,7 +104,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build
             - run: pnpm test:package
             - uses: actions/setup-node@v7.2.0
@@ -156,7 +156,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build:addons
             - name: Cross-platform filesystem, process, and console integration tests
               # Keep Windows ACL helpers sequential within each isolated runner.
@@ -192,7 +192,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm install --frozen-lockfile
             - run: pnpm build
             - name: Verify the distributable package
@@ -345,7 +345,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: echo "CRAFLEET_JAVA25=$JAVA_HOME" >> "$GITHUB_ENV"
             - name: Check Java formatting and lint
               run: node scripts/java-quality.mjs check
@@ -420,7 +420,7 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.5+2.1"
+                  java-version: "25.0.5+100000002.0.LTS"
             - name: Load the authorized release key
               shell: bash
               run: |
