@@ -43,22 +43,17 @@ public final class VelocityConsole {
         return server.getCommandManager()
                 .offerBrigadierSuggestions(
                         server.getConsoleCommandSource(), prefix.substring(offset))
-                .thenApply(
-                        candidates -> {
-                            List<Bridge.Suggestion> result = new ArrayList<>();
-                            candidates
-                                    .getList()
-                                    .forEach(
-                                            candidate -> {
-                                                int start =
-                                                        offset + candidate.getRange().getStart();
-                                                int end = offset + candidate.getRange().getEnd();
-                                                result.add(
-                                                        new Bridge.Suggestion(
-                                                                start, end, candidate.getText()));
-                                            });
-                            return result;
-                        });
+                .thenApply(candidates -> {
+                    List<Bridge.Suggestion> result = new ArrayList<>();
+                    candidates
+                            .getList()
+                            .forEach(candidate -> {
+                                int start = offset + candidate.getRange().getStart();
+                                int end = offset + candidate.getRange().getEnd();
+                                result.add(new Bridge.Suggestion(start, end, candidate.getText()));
+                            });
+                    return result;
+                });
     }
 
     @Subscribe

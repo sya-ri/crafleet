@@ -31,14 +31,14 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: sudo apt-get update && sudo apt-get install -y zsh fish
             - run: pnpm install --frozen-lockfile
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build
             - run: pnpm test:completion
 
@@ -47,7 +47,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                node: ["24.11.1", "25.9.0", "26.8.1"]
+                node: ["24.11.1", "25.9.0", "26.15.1"]
         runs-on: ubuntu-latest
         timeout-minutes: 20
         env:
@@ -62,13 +62,13 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: pnpm install --frozen-lockfile
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build:addons
             - name: Verify quality and coverage on the development baseline
               if: matrix.node == '24.11.1'
@@ -98,13 +98,13 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: pnpm install --frozen-lockfile
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build
             - run: pnpm test:package
             - uses: actions/setup-node@v7.2.0
@@ -150,13 +150,13 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: pnpm install --frozen-lockfile
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm build:addons
             - name: Cross-platform filesystem, process, and console integration tests
               # Keep Windows ACL helpers sequential within each isolated runner.
@@ -187,12 +187,12 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: pnpm install --frozen-lockfile
             - run: pnpm build
             - name: Verify the distributable package
@@ -237,10 +237,10 @@ jobs:
             matrix:
                 include:
                     - kind: mysql
-                      image: mysql:26.7.0@sha256:66aec17cd21a956029b83f083b813073859e8355dc1a00e55df6ba02f0e32345
+                      image: mysql:26.10.0.1@sha256:fc2e8fbc84d4faa389a761fa6033df1b4a40b21b4dc50b69eb5c2a8b0ac8adc3
                       health: mysqladmin ping -h 127.0.0.1 --user=root --password=crafleet-disposable-ci-password --silent
                     - kind: mariadb
-                      image: mariadb:12.3.3@sha256:dd9b303aed4f4890ed09f766d8ca9ddfd176c0c6f6267feff53b3192ec65a979
+                      image: mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
                       health: mariadb-admin ping -h 127.0.0.1 --user=root --password=crafleet-disposable-ci-password --silent
         services:
             database:
@@ -274,7 +274,7 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: pnpm install --frozen-lockfile
             - run: chmod +x tests/support/database-dump.mjs tests/support/database-client.mjs
@@ -304,7 +304,7 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: pnpm install --frozen-lockfile
             - name: Verify PostgreSQL staged recovery with matching official clients
@@ -327,25 +327,25 @@ jobs:
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "8.0.504+1"
+                  java-version: "8.0.514+1"
             - run: echo "CRAFLEET_JAVA8=$JAVA_HOME" >> "$GITHUB_ENV"
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "17.0.20+8"
+                  java-version: "17.0.21+100000002"
                   verify-signature: true
             - run: echo "CRAFLEET_JAVA17=$JAVA_HOME" >> "$GITHUB_ENV"
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
                   # Exact pins must include Adoptium's full SemVer build metadata.
-                  java-version: "21.0.12+8.0.LTS"
+                  java-version: "21.0.13+100000002.0.LTS"
                   verify-signature: true
             - run: echo "CRAFLEET_JAVA21=$JAVA_HOME" >> "$GITHUB_ENV"
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - run: echo "CRAFLEET_JAVA25=$JAVA_HOME" >> "$GITHUB_ENV"
             - name: Check Java formatting and lint
               run: node scripts/java-quality.mjs check
@@ -414,13 +414,13 @@ jobs:
                   registry-url: https://registry.npmjs.org
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: false
             - run: pnpm install --frozen-lockfile
             - uses: actions/setup-java@v6.3.0
               with:
                   distribution: temurin
-                  java-version: "25.0.3+9.0.LTS"
+                  java-version: "25.0.5+100000002.0.LTS"
             - name: Load the authorized release key
               shell: bash
               run: |

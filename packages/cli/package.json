@@ -40,10 +40,10 @@
         "tag": "latest"
     },
     "dependencies": {
-        "@clack/prompts": "1.9.0",
+        "@clack/prompts": "1.9.1",
         "@crafleet/adapters": "workspace:*",
         "@crafleet/core": "workspace:*",
-        "@earendil-works/pi-tui": "1.5.2",
+        "@earendil-works/pi-tui": "1.12.0",
         "commander": "15.1.0"
     }
 }

@@ -301,7 +301,9 @@ export function validationError(
     // Do not serialize ArkErrors: they contain the original input, including secrets.
     const fields = [
         ...new Set(
-            errors.map((error) => error.path.map(String).join(".") || "(root)"),
+            errors.issues.map(
+                (error) => error.path.map(String).join(".") || "(root)",
+            ),
         ),
     ];
     return new CrafleetError(

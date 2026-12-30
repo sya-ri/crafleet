@@ -1,11 +1,7 @@
 import { CrafleetError } from "./errors.js";
 
 export type RuntimeStatus =
-    | "stopped"
-    | "starting"
-    | "running"
-    | "stopping"
-    | "unknown";
+    "stopped" | "starting" | "running" | "stopping" | "unknown";
 
 export interface OperationWarning {
     code: string;

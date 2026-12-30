@@ -16,8 +16,7 @@ export interface ConfigCandidateRule {
 
 export type ConfigFileMode = "copy" | "merge" | "exclude";
 export type ConfigFilePattern =
-    | string
-    | { pattern: string; mode: ConfigFileMode };
+    string | { pattern: string; mode: ConfigFileMode };
 
 function invalidPattern(): never {
     throw new CrafleetError(

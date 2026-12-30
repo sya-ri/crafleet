@@ -137,7 +137,11 @@ Upload only redacted `diagnostics/` and coverage. Keep raw worlds, configuration
 
 ## Database and shell checks
 
-`CRAFLEET_TEST_RESTIC=1` enables tests using the pinned official restic binary. CI's disposable MySQL/MariaDB jobs run [backup-database-service.test.ts](../tests/integration/backup-database-service.test.ts).
+`CRAFLEET_TEST_RESTIC=1` enables tests using the pinned official restic binary.
+
+The [MySQL and MariaDB jobs](https://github.com/sya-ri/crafleet/blob/master/.github/workflows/ci.yml) run [backup-database-service.test.ts](../tests/integration/backup-database-service.test.ts) against disposable containers.
+To reproduce a failure, use the full `image` value from the job's `databases` matrix, including the digest.
+The dump and restore commands use the clients bundled in that image.
 
 With Docker available, run the PostgreSQL service suite for each supported major:
 
@@ -146,7 +150,9 @@ CRAFLEET_TEST_POSTGRES_MAJOR=17 pnpm exec vitest run --project integration tests
 CRAFLEET_TEST_POSTGRES_MAJOR=18 pnpm exec vitest run --project integration tests/integration/backup-postgres-service.test.ts
 ```
 
-In PowerShell, set `$env:CRAFLEET_TEST_POSTGRES_MAJOR` before each run. Fixtures use pinned images and private networks; Docker is a test transport, while production calls official clients. Never point these tests at application databases.
+In PowerShell, set `$env:CRAFLEET_TEST_POSTGRES_MAJOR` before each run.
+The [PostgreSQL fixture](../tests/support/postgres-service.ts) starts the matching image on an isolated network and runs its own clients.
+Never point these tests at application databases.
 
 After `pnpm build`, `pnpm test:completion` checks installed shells. Select a subset with `node tests/support/test-shell-completion.mjs bash zsh fish`. Unix tests require Python 3 and use disposable pseudo-terminals; PowerShell uses its native completion engine. Zsh uses `compinit -i -D` to exclude insecure inherited directories without prompting. These tests launch no Minecraft server.
 
@@ -200,7 +206,7 @@ Generate the terminal demo with `python scripts/generate-readme-demo.py` using P
 ## Addon development
 
 Run `pnpm build:addons` before installation tests or a CLI build.
-It compiles each project's Java targets with the pinned JDK 25.0.3.
+It compiles each project's Java targets with the pinned JDK 25.0.5.1.
 The CLI embeds the resulting JAR checksums.
 
 The [addon development guide](../addons/README.md) covers formatting, lint, reproducible builds and the runtime checks used by the `Addons` CI job.

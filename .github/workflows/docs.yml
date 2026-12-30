@@ -28,7 +28,7 @@ jobs:
                   package-manager-cache: false
             - uses: pnpm/action-setup@v6.1.1
               with:
-                  version: 12.18.0
+                  version: 12.31.0
                   cache: true
             - run: pnpm install --frozen-lockfile
             - run: pnpm docs:build

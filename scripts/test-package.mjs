@@ -156,8 +156,22 @@ try {
         path.join(installed, "THIRD_PARTY_NOTICES.md"),
         "utf8",
     );
-    assert.match(notices, /arktype@2\.2\.9/);
-    assert.match(notices, /@earendil-works\/pi-tui@1\.5\.2/);
+    const core = JSON.parse(
+        await readFile(path.join(root, "packages/core/package.json"), "utf8"),
+    );
+    for (const [name, version] of [
+        ["arktype", core.dependencies.arktype],
+        [
+            "@earendil-works/pi-tui",
+            manifest.dependencies["@earendil-works/pi-tui"],
+        ],
+    ]) {
+        const heading = `## ${name}@${version}`;
+        assert(
+            notices.includes(`${heading}\n`),
+            `Missing bundled notice: ${heading}`,
+        );
+    }
     assert.match(notices, /get-east-asian-width@1\.6\.0/);
     assert.match(notices, /marked@18\.0\.11/);
     assert.equal(

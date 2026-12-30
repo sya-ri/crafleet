@@ -163,12 +163,7 @@ export async function backupGroupFixture(managedBinary = false) {
             undefined,
             {
                 runner: engine.runner,
-                bootstrap: {
-                    prepare: async () => ({
-                        path: "fixture-restic",
-                        version: "0.19.1",
-                    }),
-                },
+                bootstrap: engine,
             },
         );
         if (!backup) throw new Error("Missing group fixture backup");

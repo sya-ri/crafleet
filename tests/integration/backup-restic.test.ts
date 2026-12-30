@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NodeBackupService } from "../../packages/adapters/src/restic/backup-service.js";
+import { RESTIC_VERSION } from "../../packages/adapters/src/restic/manifest.js";
 import { runBackupProcess } from "../../packages/adapters/src/restic/process.js";
 import type { BackupConfig } from "../../packages/core/src/domain/backup.js";
 import {
@@ -95,9 +96,9 @@ describe.runIf(process.env.CRAFLEET_TEST_RESTIC === "1")(
                     },
                 },
             );
-            expect((await service.prepare()).version).toBe("0.19.1");
+            expect((await service.prepare()).version).toBe(RESTIC_VERSION);
             expect((await service.prepare({ offline: true })).version).toBe(
-                "0.19.1",
+                RESTIC_VERSION,
             );
             await expect(service.setup("local")).rejects.toMatchObject({
                 code: "BACKUP_REPOSITORY_UNINITIALIZED",

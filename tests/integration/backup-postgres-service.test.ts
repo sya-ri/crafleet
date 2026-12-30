@@ -308,12 +308,7 @@ describe.runIf(Boolean(process.env.CRAFLEET_TEST_POSTGRES_MAJOR))(
                 async () => "fixture-repository-password",
                 {
                     runner: engine.runner,
-                    bootstrap: {
-                        prepare: async () => ({
-                            path: "fixture-restic",
-                            version: "0.19.1",
-                        }),
-                    },
+                    bootstrap: engine,
                 },
             );
             const active = (await readState(dir)).active;

@@ -211,7 +211,7 @@ If a check fails, the command exits 3 and leaves the files intact. Isolate the c
 While the host still has network access, use the account and `CRAFLEET_HOME` that will run maintenance.
 
 1. Run `crafleet install --frozen-lockfile` to fetch missing artifacts for the reviewed lock, then inspect `crafleet deploy plan`.
-2. If the project uses restic, run `crafleet tools prepare restic` to install the pinned executable.
+2. If the project uses restic, run `crafleet tools prepare restic` to install the pinned executable. Repeat this step after upgrading Crafleet because the cache is specific to each restic version.
 3. For projects with backups enabled, verify [repository access](backups.md#register-a-repository) before disconnecting. The repository must remain reachable during maintenance.
 
 ### Running settings deployment

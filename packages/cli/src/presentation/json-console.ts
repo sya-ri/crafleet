@@ -4,11 +4,7 @@ import { runtimeLimit, runtimeValue } from "@crafleet/adapters";
 import { CrafleetError } from "@crafleet/core";
 
 type Reason =
-    | "eof"
-    | "signal"
-    | "server-ended"
-    | "output-closed"
-    | "input-error";
+    "eof" | "signal" | "server-ended" | "output-closed" | "input-error";
 export interface JsonConsoleOptions<Checkpoint> {
     input: Readable;
     output: Writable;

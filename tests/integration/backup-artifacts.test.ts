@@ -117,12 +117,7 @@ async function fixture(
         async () => "fixture-password",
         {
             runner: engine.runner,
-            bootstrap: {
-                prepare: async () => ({
-                    path: "fixture-restic",
-                    version: "0.19.1",
-                }),
-            },
+            bootstrap: engine,
         },
     );
     const source = path.join(root, "extracted");

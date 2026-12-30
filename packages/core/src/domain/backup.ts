@@ -53,9 +53,7 @@ export interface PostgresBackupConfig {
 }
 
 export type DatabaseBackupConfig =
-    | SqliteBackupConfig
-    | MysqlBackupConfig
-    | PostgresBackupConfig;
+    SqliteBackupConfig | MysqlBackupConfig | PostgresBackupConfig;
 
 export interface BackupRetention {
     keepLast?: number;
