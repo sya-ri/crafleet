@@ -1,9 +1,9 @@
 {
     "google-java-format": {
-        "version": "1.36.1",
-        "url": "https://github.com/google/google-java-format/releases/download/v1.36.1/google-java-format-1.36.1-all-deps.jar",
-        "size": 3892238,
-        "sha256": "25b400f003089d23cc5320cdaf1a16cabee19b8aa3434d0ff021b3d9f42154b4"
+        "version": "2.0.0",
+        "url": "https://github.com/google/google-java-format/releases/download/v2.0.0/google-java-format-2.0.0-all-deps.jar",
+        "size": 3781805,
+        "sha256": "c78feb48c549fa7114b7ea11db3b456808f7b371ffe84e6643a44dd2f9588639"
     },
     "checkstyle": {
         "version": "14.6.0",

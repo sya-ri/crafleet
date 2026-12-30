@@ -113,6 +113,7 @@ function run(jar, args) {
 const formatter = await toolJar("google-java-format");
 const formatted = run(formatter, [
     "--aosp",
+    "--cleanup=false",
     ...(mode === "check"
         ? ["--dry-run", "--set-exit-if-changed"]
         : ["--replace"]),

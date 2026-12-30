@@ -19,7 +19,8 @@ node tests/support/test-addon-tooling.mjs
 ```
 
 `pnpm format`, `pnpm check:fix` and `pnpm check` also cover the Java sources in addons and server fixtures.
-[google-java-format](https://github.com/google/google-java-format) uses AOSP mode with four-space indentation.
+The scripts run [google-java-format](https://github.com/google/google-java-format) in AOSP mode with four-space indentation.
+Use `--cleanup=false` to match the scripts when running the formatter directly.
 [Checkstyle](https://checkstyle.org/) enforces braces, one statement per line, separate variable declarations, explicit imports and basic correctness checks.
 After `pnpm check:fix`, fix any remaining lint violations by hand.
 

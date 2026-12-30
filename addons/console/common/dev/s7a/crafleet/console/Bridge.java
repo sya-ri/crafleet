@@ -179,17 +179,16 @@ public final class Bridge implements AutoCloseable {
             }
             CompletableFuture<List<Suggestion>> future = complete.apply(new Request(input, cursor));
             requests.put(id, future);
-            future.whenComplete(
-                    (suggestions, failure) -> {
-                        if (!requests.remove(id, future) || closed) {
-                            return;
-                        }
-                        try {
-                            send(writer, response(id, suggestions, failure));
-                        } catch (IOException ignored) {
-                            closeSocket(connection);
-                        }
-                    });
+            future.whenComplete((suggestions, failure) -> {
+                if (!requests.remove(id, future) || closed) {
+                    return;
+                }
+                try {
+                    send(writer, response(id, suggestions, failure));
+                } catch (IOException ignored) {
+                    closeSocket(connection);
+                }
+            });
         } catch (Throwable failure) {
             send(writer, "ERROR\t" + id);
         }
