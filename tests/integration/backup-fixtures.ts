@@ -14,6 +14,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { crc32, deflateRawSync } from "node:zlib";
+import { RESTIC_VERSION } from "../../packages/adapters/src/restic/manifest.js";
 import type {
     BackupProcessRequest,
     BackupProcessResult,
@@ -260,6 +261,10 @@ export class FixtureRestic {
         | ((entries: BackupZipFixtureEntry[]) => BackupZipFixtureEntry[])
         | undefined;
 
+    async prepare() {
+        return { path: "fixture-restic", version: RESTIC_VERSION };
+    }
+
     runner: BackupProcessRunner = async (request) => {
         this.calls.push(request);
         const reply = async (result: BackupProcessResult) => {
@@ -276,7 +281,8 @@ export class FixtureRestic {
                     typeof value === "string" ? value : JSON.stringify(value),
                 stderr: "",
             });
-        if (request.args[0] === "version") return ok({ version: "0.19.1" });
+        if (request.args[0] === "version")
+            return ok({ version: RESTIC_VERSION });
         const args = request.args.slice(3);
         const command = args[0];
         const repository = request.args[1];

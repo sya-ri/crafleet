@@ -26,7 +26,7 @@ function asset(
     return {
         name:
             compression === "zip"
-                ? "restic_0.19.1_windows_amd64.zip"
+                ? `restic_${RESTIC_VERSION}_windows_amd64.zip`
                 : "fixture.bz2",
         size: bytes.length,
         sha256: createHash("sha256").update(bytes).digest("hex"),
@@ -99,7 +99,7 @@ describe("pinned restic bootstrap", () => {
         const root = await backupTestDirectory();
         const bytes = zipFixture([
             {
-                name: "restic_0.19.1_windows_amd64.exe",
+                name: `restic_${RESTIC_VERSION}_windows_amd64.exe`,
                 bytes: Buffer.from("fixture executable"),
             },
         ]);

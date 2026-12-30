@@ -64,12 +64,7 @@ async function fixture(overrides: Partial<BackupConfig> = {}) {
         async () => "repository-secret",
         {
             runner: engine.runner,
-            bootstrap: {
-                prepare: async () => ({
-                    path: "fixture-restic",
-                    version: "0.19.1",
-                }),
-            },
+            bootstrap: engine,
         },
     );
     return { root, project, home, repository, service, engine, config };
@@ -264,12 +259,7 @@ describe("backup service safety with real staging files and a fault-injected res
             async () => "repository-secret",
             {
                 runner: engine.runner,
-                bootstrap: {
-                    prepare: async () => ({
-                        path: "fixture-restic",
-                        version: "0.19.1",
-                    }),
-                },
+                bootstrap: engine,
                 planFiles: async () => {
                     plans++;
                     return structuredClone(selected);

@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from "@crafleet/core";
-export const RESTIC_VERSION = "0.19.1";
+export const RESTIC_VERSION = "0.20.0";
 
 export interface ResticAsset {
     name: string;
@@ -8,37 +8,37 @@ export interface ResticAsset {
     compression: "zip" | "bz2";
 }
 
-// GitHub's official restic v0.19.1 release asset metadata, checked 2026-08-29.
+// Verified against the official restic release assets on 2026-12-29.
 // Pins are updated deliberately with the supported restic release, never at runtime.
 export const RESTIC_ASSETS: Readonly<Record<string, ResticAsset>> = {
     "darwin-x64": {
-        name: "restic_0.19.1_darwin_amd64.bz2",
-        size: 10518038,
-        sha256: "c38d579622cf602f665234c5a8c315030b6cf70656028fe6dc29a786b60e5f35",
+        name: `restic_${RESTIC_VERSION}_darwin_amd64.bz2`,
+        size: 13119441,
+        sha256: "21f0070ef2bc6f3da2e33c070628e3e026e5237ba5fcddb1f9e0e8cabdd809d5",
         compression: "bz2",
     },
     "darwin-arm64": {
-        name: "restic_0.19.1_darwin_arm64.bz2",
-        size: 9733199,
-        sha256: "7be0a144ccc377880f294204aa271d76e4b79554b42a751151d425ce6ebac143",
+        name: `restic_${RESTIC_VERSION}_darwin_arm64.bz2`,
+        size: 12147949,
+        sha256: "0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7",
         compression: "bz2",
     },
     "linux-x64": {
-        name: "restic_0.19.1_linux_amd64.bz2",
-        size: 10107515,
-        sha256: "f415415624dcc452f2a02b8c33641791a8c6d6d3b65bbb3543fcf9a25151585c",
+        name: `restic_${RESTIC_VERSION}_linux_amd64.bz2`,
+        size: 12639573,
+        sha256: "0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7",
         compression: "bz2",
     },
     "linux-arm64": {
-        name: "restic_0.19.1_linux_arm64.bz2",
-        size: 9044264,
-        sha256: "a5f64aaab53d51e311fa3829124c5b703f2d14cf187d8640b6be3b2b49376465",
+        name: `restic_${RESTIC_VERSION}_linux_arm64.bz2`,
+        size: 11274882,
+        sha256: "1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef",
         compression: "bz2",
     },
     "win32-x64": {
-        name: "restic_0.19.1_windows_amd64.zip",
-        size: 11237567,
-        sha256: "da948ad707ed690426473aaba2046cd61f8f90f6f0e7dab6be0d5796531de67d",
+        name: `restic_${RESTIC_VERSION}_windows_amd64.zip`,
+        size: 13944434,
+        sha256: "bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe",
         compression: "zip",
     },
 };
