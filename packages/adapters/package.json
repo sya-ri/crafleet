@@ -8,7 +8,7 @@
     },
     "dependencies": {
         "@crafleet/core": "workspace:*",
-        "arktype": "2.2.10",
+        "arktype": "3.0.11",
         "fast-glob": "3.3.3",
         "picomatch": "4.0.7",
         "seek-bzip": "2.0.0",

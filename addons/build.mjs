@@ -34,9 +34,9 @@ const javacVersion = execFileSync(tool("javac"), ["-version"], {
     encoding: "utf8",
     windowsHide: true,
 }).trim();
-if (javacVersion !== "javac 25.0.3")
+if (javacVersion !== "javac 25.0.5.1")
     throw new Error(
-        `Use the pinned JDK 25.0.3 for reproducible addon builds; found ${javacVersion}`,
+        `Use the pinned JDK 25.0.5.1 for reproducible addon builds; found ${javacVersion}`,
     );
 
 async function files(directory, optional = false) {

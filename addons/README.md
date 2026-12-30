@@ -8,7 +8,7 @@ To enable Tab completion on a running server project, follow the [installation g
 
 ## Commands
 
-Use the repository's pinned toolchain, including JDK 25.0.3:
+Use the repository's pinned toolchain, including JDK 25.0.5.1:
 
 ```sh
 pnpm format:java

@@ -200,7 +200,7 @@ Generate the terminal demo with `python scripts/generate-readme-demo.py` using P
 ## Addon development
 
 Run `pnpm build:addons` before installation tests or a CLI build.
-It compiles each project's Java targets with the pinned JDK 25.0.3.
+It compiles each project's Java targets with the pinned JDK 25.0.5.1.
 The CLI embeds the resulting JAR checksums.
 
 The [addon development guide](../addons/README.md) covers formatting, lint, reproducible builds and the runtime checks used by the `Addons` CI job.

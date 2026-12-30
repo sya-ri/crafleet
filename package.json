@@ -41,7 +41,7 @@
         "@biomejs/biome": "2.6.12",
         "@types/node": "26.6.12",
         "@vitest/coverage-v8": "5.1.2",
-        "arktype": "2.2.10",
+        "arktype": "3.0.11",
         "parse5": "8.1.1",
         "tsdown": "0.23.13",
         "typescript": "7.1.2",
