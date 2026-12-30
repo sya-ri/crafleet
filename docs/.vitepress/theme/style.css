@@ -74,13 +74,13 @@
     font-weight: 600;
 }
 
-.vp-doc .intro li a:hover {
-    background: var(--vp-button-brand-hover-bg);
-}
-
 .vp-doc .intro li + li a {
     background: var(--vp-c-default-3);
     color: var(--vp-c-text-1);
+}
+
+.vp-doc .intro li a:hover {
+    background: var(--vp-button-brand-hover-bg);
 }
 
 .vp-doc .intro li + li a:hover {

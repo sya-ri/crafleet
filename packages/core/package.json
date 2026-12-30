@@ -7,7 +7,7 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "arktype": "2.2.9",
+        "arktype": "2.2.10",
         "picomatch": "4.0.7"
     },
     "devDependencies": {

@@ -41,10 +41,7 @@ export async function exists(file: string): Promise<boolean> {
 }
 
 export type BoundedFileFailure =
-    | "changed"
-    | "too-large"
-    | "unreadable"
-    | "unsafe";
+    "changed" | "too-large" | "unreadable" | "unsafe";
 
 export interface BoundedFileSnapshot {
     bytes: Buffer;

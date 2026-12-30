@@ -48,8 +48,7 @@ export type OlderServerLogs =
     | { kind: "stale" };
 
 export type ServerLogFollowEvent =
-    | { kind: "append"; text: string; lineCount: number }
-    | { kind: "reset" };
+    { kind: "append"; text: string; lineCount: number } | { kind: "reset" };
 
 interface OpenedLog {
     file: string;

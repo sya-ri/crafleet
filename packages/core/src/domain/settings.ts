@@ -885,11 +885,7 @@ export type SettingKey = keyof typeof SETTINGS;
 export type RuntimeSettings = Readonly<Record<SettingKey, number>>;
 export type SettingsOverrides = Partial<Record<SettingKey, number>>;
 export type SettingsSource =
-    | "default"
-    | "workspace"
-    | "project"
-    | "environment"
-    | "cli";
+    "default" | "workspace" | "project" | "environment" | "cli";
 export interface ResolvedSettings {
     values: RuntimeSettings;
     sources: Readonly<Record<SettingKey, SettingsSource>>;

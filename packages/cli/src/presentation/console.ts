@@ -34,12 +34,10 @@ export interface ConsoleLogSnapshot<Cursor, Checkpoint> {
 }
 
 export type ConsoleOlderPage<Cursor> =
-    | { kind: "page"; text: string; older: Cursor | null }
-    | { kind: "stale" };
+    { kind: "page"; text: string; older: Cursor | null } | { kind: "stale" };
 
 export type ConsoleLogEvent =
-    | { kind: "append"; text: string; lineCount?: number }
-    | { kind: "reset" };
+    { kind: "append"; text: string; lineCount?: number } | { kind: "reset" };
 
 export interface InteractiveConsoleOptions<Cursor, Checkpoint> {
     loadRecent(): Promise<ConsoleLogSnapshot<Cursor, Checkpoint>>;
