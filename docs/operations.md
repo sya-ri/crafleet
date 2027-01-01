@@ -248,7 +248,7 @@ See the [Paper](https://docs.papermc.io/paper/reference/commands/) and [Velocity
 ### Recover a live settings deployment
 
 Check `crafleet recover --help` on the affected host.
-Automatic rollback and `--keep-runtime` are [under development](../CHANGELOG.md) and unavailable in 0.5.9.
+Automatic rollback and `--keep-runtime` require [Crafleet 0.5.10](releases/v0.5.10.md) or later.
 
 If the error is `LIVE_DEPLOY_ROLLED_BACK`, the standalone operation restored its own writes.
 Java and the recorded intent stayed unchanged. Review `crafleet files diff` and prepare the change again.

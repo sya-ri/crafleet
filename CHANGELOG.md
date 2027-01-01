@@ -5,9 +5,17 @@ For older commands and configuration keys, see [deprecations and replacements](D
 
 ## Unreleased
 
+## 0.5.10 - 2026-12-30
+
+[Installation and upgrade notes](docs/releases/v0.5.10.md)
+
 ### Added
 
 - Add `recover --keep-runtime` to archive an interrupted standalone live deployment and discard its stale pending entry while preserving current runtime files.
+
+### Changed
+
+- Use restic 0.20.0 for backups. Run `crafleet tools prepare restic` after upgrading to cache the new executable.
 
 ### Fixed
 
